@@ -63,7 +63,7 @@ temporary directory for a minimal project.
 
 `init` offers a rich terminal wizard: application name, workspace/framework,
 runtime/package manager, service categories/providers, named instances, production
-processes and external networks. Ctrl+U goes back; Ctrl+C cancels. Plain terminals
+processes, external networks and Compose service names. Ctrl+U goes back; Ctrl+C cancels. Plain terminals
 get numbered prompts. A final summary and file preview precede writes. Re-running
 init retains settings and edited templates; `--force` explicitly replaces templates.
 See [initialization and diagnostics](docs/usability.md).
@@ -286,6 +286,12 @@ records the container port and role of every declared HTTP entry point, includin
 WebSocket processes and dashboards. Create the external networks first and attach
 the proxy and the relevant Ship services. `externalNetwork` accepts one name or a
 list. Production ports are private unless `publishPorts: true` is selected.
+
+When projects share a network, use the **Compose service names** prompt in
+`ship init` to give each app a distinct name. Enter overrides such as
+`app=billing-app, redis=billing-cache` to set `serviceNames` in `ship.json`.
+Enter keeps current names, `app=app` restores the app default, and `none`
+restores all listed service defaults.
 
 Route to the actual Compose service name and container port; enable WebSocket
 upgrades where required. Configure public URL settings and compile frontend public

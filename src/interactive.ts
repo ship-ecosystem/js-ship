@@ -21,6 +21,19 @@ const text = (value: unknown, fallback = ""): string => typeof value === "string
 export const shouldPromptInit = (inputTTY: boolean, outputTTY: boolean, noInteraction: boolean, ci: string | undefined): boolean =>
   inputTTY && outputTTY && !noInteraction && (!ci || ci === "false" || ci === "0");
 
+function parseServiceNames(answer: string, defaults: readonly string[], processes: readonly string[], current: Record<string, string>): Record<string, string> | undefined {
+  const names = new Map<string, string>();
+  if (answer && answer !== "none") for (const entry of answer.split(",")) {
+    const [key, name, extra] = entry.split("=").map(part => part.trim());
+    if (!key || !name || extra !== undefined || !defaults.includes(key) || !NAME.test(key) || !NAME.test(name) || names.has(key)) return undefined;
+    names.set(key, name);
+  }
+  const result = answer === "none" ? {} : { ...current, ...Object.fromEntries(names) };
+  const finalNames = [...defaults.map(key => Object.hasOwn(result, key) ? result[key]! : key), ...processes];
+  if (new Set(finalNames).size !== finalNames.length) return undefined;
+  return Object.fromEntries(Object.entries(result).filter(([key, name]) => key !== name));
+}
+
 /** Collect choices without installing dependencies, invoking Docker or writing project files. */
 export async function interactiveInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void): Promise<InitOptions> {
   return runWizard(prompt => collectInitOptions(root, supplied, prompt, inform), ask);
@@ -144,8 +157,25 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   if (options.mongodbMode === undefined && (options.database === "mongodb" || (Array.isArray(raw.additionalServices) && raw.additionalServices.some(s => object(s) && s.service === "mongodb")))) {
     options.mongodbMode = await choose("mongodbMode", "MongoDB mode (--mongodb-mode)", text(raw.mongodbMode, "replica-set"), ["replica-set", "standalone"]);
   }
+  if (options.serviceNames === undefined) {
+    const providers = Object.values({ ...options.services, database: options.database, cache: options.cache }).filter(key => key !== "none");
+    const defaults = [...new Set(["app", ...providers, ...options.additionalServices.map(({ service, name }) => `${service}-${name}`)])];
+    const previous = object(raw.serviceNames) ? raw.serviceNames : {};
+    const current = Object.fromEntries(defaults.flatMap(key => {
+      const name = previous[key];
+      return typeof name === "string" ? [[key, name] as const] : [];
+    }));
+    const currentAnswer = Object.entries(current).map(([key, name]) => `${key}=${name}`).join(", ");
+    const processes = Object.keys(options.processes);
+    const example = options.externalNetwork?.length ? `${options.name}-app` : "my-app";
+    inform(`Compose services you can rename: ${defaults.filter(key => NAME.test(key)).join(", ")}. Example: app=${example}. Names must be unique within the project.`);
+    const answer = await choose("serviceNames", "Compose service names (default=custom, comma-separated; none to reset)", currentAnswer,
+      undefined, value => parseServiceNames(value, defaults, processes, current) !== undefined);
+    options.serviceNames = parseServiceNames(answer, defaults, processes, current)!;
+  }
   const { config } = await planInitProject(root, options, registry);
   inform(`Plan: name ${config.name}; Node ${config.node}; ${Object.entries(config.services).map(([g, s]) => `${g}=${s}`).join(", ")}; instances ${config.additionalServices.map(s => s.name).join(", ") || "none"}; processes ${Object.keys(config.processes).join(", ") || "none"}; networks ${JSON.stringify(config.externalNetwork)}; ${config.framework}/${config.deployment}; ${config.packageManager}@${config.packageManagerVersion}; app ${config.workspace?.app ?? "."}; database ${config.services.database ?? "none"}; cache ${config.services.cache ?? "none"}.`);
+  if (Object.keys(config.serviceNames).length) inform(`Compose service names: ${Object.entries(config.serviceNames).map(([key, name]) => `${key}=${name}`).join(", ")}.`);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
   const changes: string[] = ["ship.json", ".dockerignore", ".gitignore", ".env / environment examples (missing keys only)"];
   for (const [name, content] of Object.entries(templates)) {

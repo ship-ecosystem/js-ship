@@ -15,7 +15,7 @@ import { BUILD_EXCLUSIONS } from "./build-environment.js";
 import { defaultDeployment } from "./framework-profiles.js";
 
 export interface InitOptions { force?: boolean; database?: string; cache?: string; framework?: string; packageManager?: string; packageManagerVersion?: string; deployment?: string; angularProject?: string; mongodbMode?: string; workspace?: string; name?: string; node?: string; siloImage?: string; hostUser?: boolean; publishPorts?: boolean;
-  services?: Record<string, string>; additionalServices?: AdditionalService[]; processes?: Record<string, ProcessConfig>; externalNetwork?: string | string[] | null; deployCommands?: Command[] }
+  services?: Record<string, string>; additionalServices?: AdditionalService[]; processes?: Record<string, ProcessConfig>; externalNetwork?: string | string[] | null; serviceNames?: Record<string, string>; deployCommands?: Command[] }
 export async function projectProblems(config: ShipConfig, root: string, registry?: ExtensionRegistry): Promise<string[]> {
   registry ??= await loadExtensions(root, config.extensions);
   await resolveWorkspace(config, root);
@@ -84,7 +84,7 @@ export async function planInitProject(root: string, options: InitOptions = {}, r
     ...(options.mongodbMode ? { mongodbMode: options.mongodbMode } : {}),
     packageManager: managerName ?? detected!.name, packageManagerVersion: managerVersion ?? detected?.version,
     scripts: switching ? defaults.scripts : { ...defaults.scripts, ...((existing.scripts ?? {}) as object) } };
-  for (const key of ["name", "node", "siloImage", "hostUser", "publishPorts", "additionalServices", "processes", "externalNetwork", "deployCommands"] as const) {
+  for (const key of ["name", "node", "siloImage", "hostUser", "publishPorts", "additionalServices", "processes", "externalNetwork", "serviceNames", "deployCommands"] as const) {
     if (options[key] !== undefined) Object.assign(data, { [key]: options[key] });
   }
   const config = parseConfig(data, root);

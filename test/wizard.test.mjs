@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { runWizard, BACK } from '../dist/wizard.js';
 import { interactiveInitOptions } from '../dist/interactive.js';
 import { initProject } from '../dist/init.js';
+import { buildProjectCompose } from '../dist/compose.js';
 import { cp, mkdtemp, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
@@ -29,7 +30,11 @@ test('wizard configures service groups, named instances, processes and networks 
  const root = await mkdtemp(join(tmpdir(), 'ship-wizard-')); t.after(() => rm(root, { recursive: true, force: true }));
  await cp(resolve('examples/node'), root, { recursive: true });
  const before = await readdir(root);
- const opts = await interactiveInitOptions(root, {}, async q => ({ serviceGroups: 'database,cache,mail', database: 'mysql', cache: 'redis', mail: 'mailpit', addInstance0: 'yes', instanceGroup0: 'database', instanceService0: 'postgres', instanceName0: 'analytics', externalNetwork: 'proxy,metrics', addProcess0: 'yes', processName0: 'events', processCommand0: 'node events.mjs', processPort0: '4000', processRole0: 'websocket', processHealth0: '/ready', processUrl0: 'EVENTS_URL', confirm: 'yes' })[q.key] ?? q.defaultValue, () => {});
+ const serviceNames = ['app=events', 'app=billing-app, mysql=billing-db, postgres-analytics=billing-analytics'];
+ const messages = [];
+ const opts = await interactiveInitOptions(root, { name: 'billing' }, async q => ({ serviceGroups: 'database,cache,mail', database: 'mysql', cache: 'redis', mail: 'mailpit', addInstance0: 'yes', instanceGroup0: 'database', instanceService0: 'postgres', instanceName0: 'analytics', externalNetwork: 'proxy,metrics', addProcess0: 'yes', processName0: 'events', processCommand0: 'node events.mjs', processPort0: '4000', processRole0: 'websocket', processHealth0: '/ready', processUrl0: 'EVENTS_URL', confirm: 'yes' })[q.key] ?? (q.key === 'serviceNames' ? serviceNames.shift() : q.defaultValue), value => messages.push(value));
+ assert.deepEqual(serviceNames, []);
+ assert.ok(messages.some(value => value.includes('Example: app=billing-app')));
  assert.deepEqual(await readdir(root), before);
  const config = await initProject(root, opts);
  assert.deepEqual(config.services, { database: 'mysql', cache: 'redis', mail: 'mailpit' });
@@ -38,6 +43,10 @@ test('wizard configures service groups, named instances, processes and networks 
  assert.deepEqual(config.externalNetwork, ['proxy', 'metrics']);
  const stored = JSON.parse(await readFile(join(root, 'ship.json')));
  assert.ok(stored.externalNetwork);
+ assert.deepEqual(stored.serviceNames, { app: 'billing-app', mysql: 'billing-db', 'postgres-analytics': 'billing-analytics' });
+ const compose = await buildProjectCompose(config, root, 'production');
+ assert.ok(compose.services['billing-app'].networks.includes('external'));
+ assert.ok(compose.services['billing-db']);
  const env = await readFile(join(root, '.env'), 'utf8');
  assert.match(env, /DB_ROOT_PASSWORD=/);
  const production = await readFile(join(root, '.env.production.example'), 'utf8');
@@ -45,6 +54,10 @@ test('wizard configures service groups, named instances, processes and networks 
  await writeFile(join(root, '.env'), env + '\nCUSTOM_SETTING="keep-me"\n');
  await initProject(root);
  assert.match(await readFile(join(root, '.env'), 'utf8'), /CUSTOM_SETTING="keep-me"/);
+ const renamed = await interactiveInitOptions(root, {}, async q => q.key === 'confirm' ? 'yes' : q.key === 'serviceNames' ? 'app=billing-api' : q.defaultValue, () => {});
+ assert.deepEqual(renamed.serviceNames, { ...stored.serviceNames, app: 'billing-api' });
+ const reset = await interactiveInitOptions(root, {}, async q => q.key === 'confirm' ? 'yes' : q.key === 'serviceNames' ? 'none' : q.defaultValue, () => {});
+ assert.deepEqual(reset.serviceNames, {});
 });
 import { run } from '../dist/process.js';
 test('automation flags preserve repeated named instances and structured process definitions', { skip: process.env.SHIP_RESTRICTED_TEST === '1' }, async t => {

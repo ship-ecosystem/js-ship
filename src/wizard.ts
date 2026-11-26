@@ -19,6 +19,7 @@ export async function runWizard<T>(collect: (ask: AskInit) => Promise<T>, ask: A
         const choices = value === "none" && question.multiple ? [] : value.split(",").map(v => v.trim());
         if ((!question.choices || (question.multiple ? choices.every(v => question.choices!.includes(v)) : question.choices.includes(value))) && (!question.validate || question.validate(value))) {
           saved.set(question.key, value); prefill.set(question.key, value); history.push(question.key);
+          return value;
         }
         return response;
       });
