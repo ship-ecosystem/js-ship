@@ -93,6 +93,9 @@ ship build --no-cache
 This rebuilds project-owned images without using cached build steps. Configure
 shared caches and cache exports in your Docker builder or CI.
 
+To stream build logs while using this option, run `ship -v build --no-cache`.
+See [image build output](../README.md#image-build-output).
+
 `ship init` adds `.ship-secrets/` and `.npmrc` to Git ignore rules. Build-context
 rules exclude `.ship-secrets` and `.npmrc`/`.env` files at every depth,
 including example environment files. Ship refuses builds if those exclusions are

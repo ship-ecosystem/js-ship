@@ -19,6 +19,7 @@ configuration and release contracts.
 - [Requirements](#requirements)
 - [Quick start](#quick-start)
 - [Commands](#commands)
+  - [Image build output](#image-build-output)
 - [Services](#services)
 - [Framework adapters](#framework-adapters)
 - [Configuration](#configuration-shipjson)
@@ -89,25 +90,43 @@ Do not commit `.env`, `.env.production`, private registry configuration or build
 | Command | What it does |
 | --- | --- |
 | `ship init [--force] [--no-interaction]` | Configure services/runtime/processes and publish generated files |
-| `ship up` | Build/start development, refresh dependencies, wait for services and HTTP |
+| `ship up` | Build development images, then start services, refresh dependencies, and wait for HTTP |
 | `ship down [--volumes]` | Stop development; `--volumes` also deletes persisted data/dependencies |
 | `ship exec SERVICE COMMAND...` | Run an arbitrary command in a running service |
 | `ship shell [SERVICE]` | Open sh; defaults to app |
 | `ship logs [SERVICE] [-f]` | Show or follow logs |
 | `ship db [INSTANCE]` | Open the selected database's client shell |
-| `ship npm|pnpm|yarn ARGUMENTS...` | Proxy the selected package manager inside app |
+| `ship npm\|pnpm\|yarn ARGUMENTS...` | Proxy the selected package manager inside app |
 | `ship package-manager TOOL[@VERSION] [--yes] [--force]` | Switch/update the tool in the running development container |
 | `ship test [-- ARGUMENTS...]` | Run the selected browser testing tool after `ship up` |
 | `ship config:test` | Validate project, templates, both Compose models and production credentials without Docker |
 | `ship doctor [--json]` | Diagnose Docker/Compose, effective configuration and service state without changing the project |
 | `ship build [--no-cache]` | Build every unique project-owned production image |
-| `ship release --tag TAG [--no-env] [--force]` | Assemble the portable production release |
+| `ship release --tag TAG [--no-env] [--force]` | Build the production images and assemble the portable release |
 
 `--project-directory PATH` goes before the command. Proxies forward flags and exit
 codes unchanged. Non-terminal execution disables Compose TTY allocation. Package
 manager proxies refuse a tool that conflicts with the selected lockfile. Node
 framework consoles and ORM commands use package scripts (`ship npm run migrate`,
 for example); PHP-only artisan/composer shortcuts have no JS equivalent to expose.
+
+### Image build output
+
+Ship shows a spinner while Docker builds images and a plain progress line in
+CI or without an interactive terminal. Docker still uses its build cache.
+Successful build logs are hidden by default. A failed build prints Docker's
+diagnostics and returns Docker's exit code.
+
+Once the build finishes, `ship up` shows Compose's container startup progress.
+The same build display applies to production `build` and `release`, and to
+`ship test` when it builds the Cypress image. Test output streams live.
+
+To stream the full build log, put `-v` or `--verbose` before the command:
+
+```sh
+ship -v up
+ship -v build
+```
 
 ## Services
 

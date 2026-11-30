@@ -3,7 +3,7 @@ import { chmod, readFile, copyFile, mkdir, mkdtemp, rename, rm, writeFile } from
 import { createHash } from "node:crypto";
 import { resolve, join } from "node:path";
 import type { ExtensionRegistry, ComposeModel, ShipConfig } from "./contracts.js";
-import type { Runner } from "./process.js";
+import { buildImages, type Runner } from "./process.js";
 import { exists, readJson } from "./config.js";
 import { commandArgv, externalNetworks, processDefinition, selections, render } from "./compose.js";
 import { adapterFor } from "./adapters.js";
@@ -43,7 +43,7 @@ export function deployScript(config: ShipConfig, model: ComposeModel): string {
     ...(plan?.commands ?? []).map(command => `docker compose run --rm --no-deps -T ${quote(app)} ${command.map(quote).join(" ")}`), ""].join("\n");
 }
 
-export async function buildProduction(root: string, config: ShipConfig, runner: Runner, tag = "local", options: { noCache?: boolean; registry?: ExtensionRegistry } = {}): Promise<ComposeModel> {
+export async function buildProduction(root: string, config: ShipConfig, runner: Runner, tag = "local", options: { noCache?: boolean; registry?: ExtensionRegistry; verbose?: boolean } = {}): Promise<ComposeModel> {
   validateTag(tag);
   const registry = options.registry ?? await loadExtensions(root, config.extensions);
   const { prefix, model } = await composePrefix(root, config, "production", tag, { registry });
@@ -53,7 +53,7 @@ export async function buildProduction(root: string, config: ShipConfig, runner: 
   // Workers share the app image, and named MongoDB instances share one infrastructure image.
   const owners = new Map<string, string>();
   for (const [name, service] of Object.entries(model.services)) if (service.build && typeof service.image === "string" && !owners.has(service.image)) owners.set(service.image, name);
-  await runner([...prefix, "build", "--pull", ...(options.noCache ? ["--no-cache"] : []), ...owners.values()], root);
+  await buildImages([...prefix, "--progress", "plain", "build", "--pull", ...(options.noCache ? ["--no-cache"] : []), ...owners.values()], root, runner, `Building production images for ${config.name}…`, options.verbose);
   return model;
 }
 
@@ -63,7 +63,7 @@ async function sha256(path: string): Promise<string> {
   return hash.digest("hex");
 }
 
-export interface ReleaseOptions { noEnv?: boolean; force?: boolean }
+export interface ReleaseOptions { noEnv?: boolean; force?: boolean; verbose?: boolean }
 interface ImageDetails { Id: string; Os: string; Architecture: string; Variant?: string; RepoDigests?: string[] }
 async function inspectImage(ref: string, root: string, runner: Runner): Promise<ImageDetails> {
   const text = await runner(["docker", "image", "inspect", ref], root, { capture: true });
@@ -106,7 +106,7 @@ export async function assembleRelease(root: string, config: ShipConfig, tag: str
   const { prefix, model } = await composePrefix(root, config, "production", tag, { registry });
   const problems = await productionProblems(model, root);
   if (problems.length) throw new ConfigError(problems);
-  await buildProduction(root, config, runner, tag, { registry });
+  await buildProduction(root, config, runner, tag, { registry, ...(options.verbose === undefined ? {} : { verbose: options.verbose }) });
   const ownedRefs = new Set(Object.values(model.services).filter(service => service.build).map(service => service.image));
   const pullable = Object.keys(model.services).filter(name => !ownedRefs.has(model.services[name]!.image));
   if (pullable.length) await runner([...prefix, "pull", ...pullable], root);

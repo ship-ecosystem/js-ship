@@ -26,6 +26,9 @@ regenerating files and redacts diagnostic environment/endpoint information.
 
 `build` creates project-owned production images. `release` stages the shared
 portable artifact, with `release.json` written last and atomic folder publication.
+Image builds finish before container startup or test execution. Ship captures
+the Docker build log and prints it on failure. Global `--verbose` streams the
+log. In CI and non-interactive terminals, build progress uses a plain line.
 `exec`, `shell`, `logs`, `db`, package-manager proxies and `test` operate in containers.
 `package-manager` explicitly confirms a lockfile/tool switch and restores recorded
 project files after an installation failure. All subprocesses use argv without a

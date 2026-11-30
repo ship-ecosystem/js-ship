@@ -1,7 +1,12 @@
 import { spawn } from "node:child_process";
+import { createReadStream } from "node:fs";
+import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
 import { ProcessError } from "./errors.js";
 
-export interface RunOptions { capture?: boolean; env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number }
+export interface RunOptions { capture?: boolean; env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number; outputFd?: number }
 export type Runner = (args: readonly string[], cwd: string, options?: RunOptions) => Promise<string>;
 /** No host shell: argument arrays preserve spaces, quotes, dollar signs and proxy flags. */
 export const run: Runner = async (args, cwd, options = {}) => {
@@ -10,7 +15,9 @@ export const run: Runner = async (args, cwd, options = {}) => {
   if (!binary) throw new ProcessError("Cannot execute an empty command.", 1);
   return new Promise((resolve, reject) => {
     const child = spawn(binary, rest, { cwd, env: options.env ?? process.env, shell: false,
-      stdio: options.input !== undefined ? ["pipe", options.capture ? "pipe" : "inherit", options.capture ? "pipe" : "inherit"] : options.capture ? ["ignore", "pipe", "pipe"] : "inherit" });
+      stdio: options.outputFd !== undefined ? ["ignore", options.outputFd, options.outputFd]
+        : options.input !== undefined ? ["pipe", options.capture ? "pipe" : "inherit", options.capture ? "pipe" : "inherit"]
+        : options.capture ? ["ignore", "pipe", "pipe"] : "inherit" });
     let stdout = "", stderr = "", timedOut = false;
     let killTimer: ReturnType<typeof setTimeout> | undefined;
     const timeout = options.timeoutMs === undefined ? undefined : setTimeout(() => {
@@ -37,3 +44,79 @@ export const run: Runner = async (args, cwd, options = {}) => {
     });
   });
 };
+
+/** Finish the build before another process can use the terminal. */
+export async function buildImages(args: readonly string[], cwd: string, runner: Runner, message: string, verbose = false): Promise<void> {
+  if (verbose) {
+    console.log(message);
+    await runner(args, cwd, { input: "" });
+    return;
+  }
+
+  const directory = await mkdtemp(join(tmpdir(), "ship-image-build-"));
+  const path = join(directory, "build.log");
+  try {
+    const log = await open(path, "w");
+    const animate = process.stdin.isTTY && process.stdout.isTTY && process.env.CI === undefined && process.env.TERM !== "dumb";
+    const frames = [..."⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"];
+    let frame = 0;
+    const draw = () => process.stdout.write("\r\x1b[2K" + frames[frame++ % frames.length] + " " + message);
+    let timer: NodeJS.Timeout | undefined;
+    if (animate) {
+      draw();
+      timer = setInterval(draw, 80);
+    } else {
+      console.log(message);
+    }
+    try {
+      try {
+        await runner(args, cwd, { outputFd: log.fd });
+      } finally {
+        if (timer) {
+          clearInterval(timer);
+          process.stdout.write("\r\x1b[2K" + message + "\n");
+        }
+        await log.close();
+      }
+    } catch (error) {
+      await pipeline(createReadStream(path), process.stderr, { end: false }).catch(() => {});
+      throw error;
+    }
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+type ComposeService = { build?: unknown; image?: string; pull_policy?: string };
+
+async function overriddenServices(prefix: string[], cwd: string, service?: string): Promise<Record<string, ComposeService> | undefined> {
+  if (prefix.filter(arg => arg === "-f").length < 2) return;
+  const model = await run([...prefix, "config", "--no-env-resolution", "--format", "json", ...(service ? [service] : [])], cwd, { capture: true });
+  return (JSON.parse(model) as { services: Record<string, ComposeService> }).services;
+}
+
+export async function runPullArgs(prefix: string[], cwd: string, service: string): Promise<string[]> {
+  const services = await overriddenServices(prefix, cwd, service);
+  // An override can replace the generated build with an image that still needs to be pulled.
+  return !services || services[service]?.build ? ["--pull", "never"] : [];
+}
+
+export async function startBuiltStack(prefix: string[], cwd: string, start: (args: string[]) => Promise<unknown>): Promise<void> {
+  const services = await overriddenServices(prefix, cwd);
+  // Match the --build pull policy for services with local builds and named images.
+  const policies = Object.fromEntries(Object.entries(services ?? {}).filter(([, service]) =>
+    service.build && service.image && service.pull_policy !== "never" && service.pull_policy !== "build",
+  ).map(([name]) => [name, { pull_policy: "build" }]));
+  if (!Object.keys(policies).length) {
+    await start(prefix);
+    return;
+  }
+  const directory = await mkdtemp(join(tmpdir(), "ship-compose-"));
+  try {
+    const overlay = join(directory, "built-images.json");
+    await writeFile(overlay, JSON.stringify({ services: policies }));
+    await start([...prefix, "-f", overlay]);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}

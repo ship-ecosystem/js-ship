@@ -12,7 +12,7 @@ import { composePrefix, loadProject } from "./project.js";
 import { buildProjectCompose, selections } from "./compose.js";
 import { adapterProductionProblems, productionProblems, productionWarnings } from "./production.js";
 import { assembleRelease, buildProduction, VERSION } from "./release.js";
-import { run } from "./process.js";
+import { buildImages, run, runPullArgs, startBuiltStack } from "./process.js";
 import { ConfigError, ProcessError } from "./errors.js";
 import { buildContextProblems, buildSecretProblems } from "./build-environment.js";
 import { scriptCommand } from "./package-managers.js";
@@ -23,7 +23,7 @@ import { waitForStack } from "./runtime.js";
 
 const HELP = `JavaScript Ship ${VERSION} — development milestone
 
-Usage: ship [--project-directory PATH] COMMAND [arguments]
+Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
 
   init [--database PROVIDER|none] [--cache PROVIDER|none] [--force]
        [--framework NAME] [--package-manager npm|pnpm|yarn]
@@ -67,9 +67,15 @@ async function main(argv: string[]): Promise<void> {
   const runtimeProblem = nodeRuntimeProblem(process.versions.node, NODE_MINIMUMS);
   if (runtimeProblem) throw new ConfigError([runtimeProblem]);
   let root = process.cwd();
-  if (argv[0] === "--project-directory") {
-    if (!argv[1]) throw new ConfigError(["--project-directory requires a path."]);
-    root = resolve(argv[1]); argv = argv.slice(2);
+  let verbose = false;
+  while (["--project-directory", "--verbose", "-v"].includes(argv[0] ?? "")) {
+    if (argv[0] === "--project-directory") {
+      if (!argv[1]) throw new ConfigError(["--project-directory requires a path."]);
+      root = resolve(argv[1]); argv = argv.slice(2);
+    } else {
+      verbose = true;
+      argv = argv.slice(1);
+    }
   }
   const command = argv[0] ?? "--help", args = argv.slice(1);
   if (["--help", "-h", "help"].includes(command)) { console.log(HELP); return; }
@@ -156,7 +162,7 @@ async function main(argv: string[]): Promise<void> {
   }
   if (command === "build") {
     const opts = options(args, { "no-cache": { type: "boolean" } });
-    await buildProduction(root, config, run, "local", { noCache: opts["no-cache"] === true, registry }); return;
+    await buildProduction(root, config, run, "local", { noCache: opts["no-cache"] === true, registry, verbose }); return;
   }
   if (command === "release") {
     const opts = options(args, { tag: { type: "string" }, "no-env": { type: "boolean" }, force: { type: "boolean" } });
@@ -165,7 +171,7 @@ async function main(argv: string[]): Promise<void> {
       try { opts.tag = await terminal.ask({ key: "tag", label: "Release tag", defaultValue: "" }); } finally { terminal.close(); }
     }
     if (typeof opts.tag !== "string") throw new ConfigError(["release requires --tag TAG."]);
-    console.log(`Release written to ${await assembleRelease(root, config, opts.tag, run, registry, { noEnv: opts["no-env"] === true, force: opts.force === true })}`); return;
+    console.log(`Release written to ${await assembleRelease(root, config, opts.tag, run, registry, { noEnv: opts["no-env"] === true, force: opts.force === true, verbose })}`); return;
   }
   const { prefix } = await composePrefix(root, config, "development", "local", { refreshApp: command === "up", registry });
   if (command === "up") {
@@ -173,7 +179,8 @@ async function main(argv: string[]): Promise<void> {
     const problems = [...await buildContextProblems(root), ...await buildSecretProblems(config, root, true)];
     if (problems.length) throw new ConfigError(problems);
     if (mutagenEnabled()) await requireMutagen(root, run);
-    await run([...prefix, "up", "--build", "-d", "--wait", "--wait-timeout", "180"], root);
+    await buildImages([...prefix, "--progress", "plain", "build"], root, run, `Building development images for ${config.name}…`, verbose);
+    await startBuiltStack(prefix, root, startup => run([...startup, "up", "--no-build", "-d", "--wait", "--wait-timeout", "180"], root));
     if (mutagenEnabled()) await startSync(prefix, root, app, run);
     const port = await waitForStack(prefix, root, app, config.port, run);
     console.log(`Ready: http://127.0.0.1:${port}`); return;
@@ -190,8 +197,11 @@ async function main(argv: string[]): Promise<void> {
     const tool = selections(config, "development", root, registry).find(s => s.definition.group === "testing" && !s.context.envPrefix);
     if (!tool) throw new ConfigError(["Select a testing service with ship init or run your package's test script with ship npm/pnpm/yarn."]);
     const forwarded = args[0] === "--" ? args.slice(1) : args;
-    if (tool.definition.key === "cypress") await run([...prefix, "run", "--build", "--rm", "--no-deps", ...(!process.stdin.isTTY ? ["-T"] : []), "--entrypoint", "sh", tool.context.serviceName, "-c", 'set -eu; if [ ! -e /e2e/node_modules/cypress ]; then ln -s /usr/local/lib/node_modules/cypress /e2e/node_modules/cypress; fi; exec cypress run "$@"', "ship-cypress", ...forwarded], root);
-    else if (tool.definition.key === "playwright") await run(applicationCommand(app, [config.packageManager, "exec", ...(config.packageManager === "npm" ? ["--"] : []), "playwright", "test", ...forwarded]), root);
+    if (tool.definition.key === "cypress") {
+      await buildImages([...prefix, "--progress", "plain", "build", tool.context.serviceName], root, run, `Building the Cypress image for ${config.name}…`, verbose);
+      const pull = await runPullArgs(prefix, root, tool.context.serviceName);
+      await run([...prefix, "run", ...pull, "--rm", "--no-deps", ...(!process.stdin.isTTY ? ["-T"] : []), "--entrypoint", "sh", tool.context.serviceName, "-c", 'set -eu; if [ ! -e /e2e/node_modules/cypress ]; then ln -s /usr/local/lib/node_modules/cypress /e2e/node_modules/cypress; fi; exec cypress run "$@"', "ship-cypress", ...forwarded], root);
+    } else if (tool.definition.key === "playwright") await run(applicationCommand(app, [config.packageManager, "exec", ...(config.packageManager === "npm" ? ["--"] : []), "playwright", "test", ...forwarded]), root);
     else {
       const manifest = await readManifest(applicationRoot(config, root));
       if (!manifest.scripts?.["test:e2e"]) throw new ConfigError(["For Selenium, define a test:e2e package script using selenium-webdriver or WebdriverIO and SELENIUM_REMOTE_URL."]);

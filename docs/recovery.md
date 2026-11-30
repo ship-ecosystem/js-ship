@@ -1,5 +1,12 @@
 # Startup, shutdown and recovery
 
+## An image build is slow or fails
+
+Ship prints Docker's build log when a build fails. If you need to see which step
+Docker is working on, run `ship -v up` to stream the log during the build.
+For production or Cypress, put `-v` before `build`, `release`, or `test`.
+See [image build output](../README.md#image-build-output).
+
 ## A development stack does not become ready
 
 Run these commands from the project root:
