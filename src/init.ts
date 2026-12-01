@@ -16,6 +16,7 @@ import { defaultDeployment } from "./framework-profiles.js";
 import { DOCKER_DIRECTORY, copyLegacyTemplates, publishLauncher, relocateDockerReferences } from "./layout.js";
 
 export interface InitOptions { force?: boolean; database?: string; cache?: string; framework?: string; packageManager?: string; packageManagerVersion?: string; deployment?: string; angularProject?: string; mongodbMode?: string; workspace?: string; name?: string; node?: string; siloImage?: string; hostUser?: boolean; publishPorts?: boolean;
+  javascriptRuntime?: string;
   portPublishing?: NonNullable<ShipConfig["portPublishing"]>; hostPorts?: Record<"development" | "production", Record<string, string>>;
   services?: Record<string, string>; additionalServices?: AdditionalService[]; processes?: Record<string, ProcessConfig>; externalNetwork?: string | string[] | null; serviceNames?: Record<string, string>; deployCommands?: Command[] }
 export async function projectProblems(config: ShipConfig, root: string, registry?: ExtensionRegistry): Promise<string[]> {
@@ -84,6 +85,7 @@ export async function planInitProject(root: string, options: InitOptions = {}, r
     ...(switching || (options.force && framework === "angular") ? defaults : {}), deployment,
     ...(switching && framework !== "angular" ? { serverEntry: null } : {}),
     ...(options.mongodbMode ? { mongodbMode: options.mongodbMode } : {}),
+    javascriptRuntime: options.javascriptRuntime ?? (switching && !["generic", "hono"].includes(framework) ? undefined : existing.javascriptRuntime),
     packageManager: managerName ?? detected!.name, packageManagerVersion: managerVersion ?? detected?.version,
     scripts: switching ? defaults.scripts : { ...defaults.scripts, ...((existing.scripts ?? {}) as object) } };
   for (const key of ["name", "node", "siloImage", "hostUser", "publishPorts", "portPublishing", "additionalServices", "processes", "externalNetwork", "serviceNames", "deployCommands"] as const) {

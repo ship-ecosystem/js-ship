@@ -69,6 +69,7 @@
         "expressjs",
         "fastify",
         "nestjs",
+        "hono",
         "react",
         "vue",
         "svelte",
@@ -91,6 +92,15 @@
         "static"
       ],
       "description": "Runtime strategy. Supported modes depend on the framework adapter."
+    },
+    "javascriptRuntime": {
+      "type": "string",
+      "enum": [
+        "node",
+        "bun"
+      ],
+      "default": "node",
+      "description": "Server runtime. Bun supports generic and Hono server projects."
     },
     "node": {
       "type": "string",
@@ -685,6 +695,31 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "javascriptRuntime": {
+            "const": "bun"
+          }
+        },
+        "required": [
+          "javascriptRuntime"
+        ]
+      },
+      "then": {
+        "properties": {
+          "framework": {
+            "enum": [
+              "generic",
+              "hono"
+            ]
+          },
+          "deployment": {
+            "const": "node"
+          }
+        }
+      }
+    },
     {
       "if": {
         "properties": {

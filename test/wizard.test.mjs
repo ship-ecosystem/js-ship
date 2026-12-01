@@ -21,6 +21,15 @@ test('BullMQ guidance discovers explicit worker and scheduler scripts', () => {
  assert.equal(suggestions.start, undefined);
 });
 
+test('Bun uses the server scripts without changing lockfile authority and rejects unsupported modes', () => {
+ const config = parseConfig({ framework: 'hono', javascriptRuntime: 'bun' }, '/project');
+ assert.equal(config.packageManager, 'npm');
+ const suggestion = scriptProcessSuggestions(config, { scripts: { worker: 'node worker.mjs' } }).worker;
+ assert.deepEqual(suggestion.definition, ['bun', 'run', '--bun', 'worker']);
+ assert.throws(() => parseConfig({ framework: 'next', javascriptRuntime: 'bun' }, '/project'), /Bun supports generic and Hono/);
+ assert.throws(() => parseConfig({ framework: 'generic', deployment: 'static', javascriptRuntime: 'bun' }, '/project'), /deployment: node/);
+});
+
 test('back navigation preserves earlier answers and recomputes conditional branches', async () => {
  const seen = []; let branches = 0, reviews = 0;
  const result = await runWizard(async ask => {

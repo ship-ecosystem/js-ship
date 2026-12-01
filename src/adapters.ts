@@ -3,6 +3,7 @@ import type { ExtensionRegistry, FrameworkAdapter, ProjectManifest, ShipConfig }
 import { ConfigError } from "./errors.js";
 import { scriptCommand } from "./package-managers.js";
 import { frameworkProfiles } from "./framework-profiles.js";
+import { serverScriptCommand } from "./adapter-capabilities.js";
 
 const dependencies = (manifest: ProjectManifest) => ({ ...manifest.devDependencies, ...manifest.dependencies });
 const has = (manifest: ProjectManifest, key: string) => Object.hasOwn(dependencies(manifest), key);
@@ -28,8 +29,8 @@ function nodeAdapter(key: string, label: string, dependency?: string): Framework
         ...(config.basePath !== "/" ? ["basePath is currently supported only by static adapters."] : [])];
     },
     packaging: config => ({ kind: "node", port: config.port, outputDirectory: null, routing: "spa" }),
-    developmentCommand: config => scriptCommand(config, config.scripts.dev),
-    productionCommand: config => scriptCommand(config, config.scripts.start),
+    developmentCommand: config => serverScriptCommand(config, config.scripts.dev),
+    productionCommand: config => serverScriptCommand(config, config.scripts.start),
   };
 }
 
@@ -83,7 +84,8 @@ function staticAdapter(key: string, label: string, dependency: string): Framewor
 
 export const genericAdapter = nodeAdapter("generic", "Generic Node.js application");
 export const builtinAdapters: ReadonlyMap<string, FrameworkAdapter> = frozenMap(new Map([
-  genericAdapter, nodeAdapter("expressjs", "Express.js", "express"), nodeAdapter("fastify", "Fastify", "fastify"), nodeAdapter("nestjs", "NestJS", "@nestjs/core"),
+  genericAdapter, nodeAdapter("expressjs", "Express.js", "express"), nodeAdapter("fastify", "Fastify", "fastify"),
+  nodeAdapter("nestjs", "NestJS", "@nestjs/core"), nodeAdapter("hono", "Hono", "hono"),
   staticAdapter("react", "React (Vite)", "react"), staticAdapter("vue", "Vue (Vite)", "vue"), staticAdapter("svelte", "Svelte (Vite)", "svelte"), staticAdapter("vitepress", "VitePress", "vitepress"),
   ...frameworkProfiles,
 ].map(adapter => [adapter.key, Object.freeze({ ...adapter })])));
@@ -94,7 +96,7 @@ export function detectFramework(manifest: ProjectManifest): string {
     ["next", "next"], ["nuxt", "nuxt"], ["sveltekit", "@sveltejs/kit"], ["astro", "astro"],
     ["tanstack-start", "@tanstack/react-start"], ["tanstack-start", "@tanstack/solid-start"], ["gatsby", "gatsby"],
     ["vitepress", "vitepress"], ["angular", "@angular/core"], ["nestjs", "@nestjs/core"],
-    ["react", "react"], ["vue", "vue"], ["svelte", "svelte"], ["fastify", "fastify"], ["expressjs", "express"],
+    ["react", "react"], ["vue", "vue"], ["svelte", "svelte"], ["fastify", "fastify"], ["expressjs", "express"], ["hono", "hono"],
   ];
   return priority.find(([, dependency]) => has(manifest, dependency!))?.[0] ?? "generic";
 }

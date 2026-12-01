@@ -32,6 +32,7 @@ export interface ShipConfig {
   build: { publicEnv: Record<string, string>; secrets: string[]; npmrc: boolean };
   framework: string;
   deployment: "node" | "static";
+  javascriptRuntime: "node" | "bun";
   serverEntry: string | null;
   runtimeFiles: string[];
   angularProject: string | null;

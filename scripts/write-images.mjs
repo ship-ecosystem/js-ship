@@ -8,7 +8,9 @@ for (const line of (await readFile(new URL('images/Dockerfile', root), 'utf8')).
   catalog[match[2]] = match[1];
 }
 const keys = ['node22', 'node24', 'node26', 'nginx', 'postgres', 'redis', 'mongo'];
-if (JSON.stringify(Object.keys(catalog).sort()) !== JSON.stringify([...keys].sort())) throw new Error('Review the runtime policy before changing the image catalog keys.');
+if (JSON.stringify(Object.keys(catalog).sort()) !== JSON.stringify([...keys, 'bun'].sort())) throw new Error('Review the runtime policy before changing the image catalog keys.');
+const bunImage = catalog.bun;
+if (!/^oven\/bun:\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/.test(bunImage ?? '')) throw new Error('Bun must use an exact digest-pinned runtime image.');
 const images = {}, floors = {};
 for (const key of keys) {
   const image = catalog[key];
@@ -24,7 +26,7 @@ async function writeChanged(path, text) {
   const url = new URL(path, root);
   if (await readFile(url, 'utf8').catch(() => '') !== text) await writeFile(url, text);
 }
-await writeChanged('src/images.ts', `// Generated from images/Dockerfile by npm run build. Edit the catalog instead.\nexport const IMAGES = ${JSON.stringify(images, null, 2)} as const;\nexport const NODE_MINIMUMS: Readonly<Record<string, string>> = ${JSON.stringify(floors, null, 2)};\n`);
+await writeChanged('src/images.ts', `// Generated from images/Dockerfile by npm run build. Edit the catalog instead.\nexport const IMAGES = ${JSON.stringify(images, null, 2)} as const;\nexport const NODE_MINIMUMS: Readonly<Record<string, string>> = ${JSON.stringify(floors, null, 2)};\nexport const BUN_IMAGE = ${JSON.stringify(bunImage)};\n`);
 const engines = { node: Object.values(floors).map(version => `^${version}`).join(' || ') };
 for (const file of ['package.json', 'package-lock.json']) {
   const data = JSON.parse(await readFile(new URL(file, root), 'utf8'));

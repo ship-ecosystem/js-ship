@@ -71,8 +71,11 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const inferred = adapter.defaultDeployment ?? defaultDeployment(options.framework);
   const sameFramework = !changedWorkspace && (raw.framework === undefined || raw.framework === options.framework);
   const modes = ["react", "vue", "svelte", "vitepress", "gatsby"].includes(options.framework) ? ["static"]
-    : ["generic", "expressjs", "fastify", "nestjs", "tanstack-start"].includes(options.framework) ? ["node"] : ["node", "static"];
+    : ["generic", "expressjs", "fastify", "nestjs", "hono", "tanstack-start"].includes(options.framework) ? ["node"] : ["node", "static"];
   if (options.deployment === undefined) options.deployment = await choose("deployment", "Deployment (--deployment)", sameFramework ? text(raw.deployment, inferred) : inferred, modes);
+  if (options.javascriptRuntime === undefined && options.deployment === "node" && ["generic", "hono"].includes(options.framework)) {
+    options.javascriptRuntime = await choose("javascriptRuntime", "JavaScript server runtime (--runtime)", text(raw.javascriptRuntime, "node"), ["node", "bun"]);
+  }
   if (options.framework === "angular" && options.angularProject === undefined) {
     const angular = await readJson(resolve(appRoot, "angular.json"));
     const projects = object(angular) && object(angular.projects) ? Object.entries(angular.projects)
@@ -145,7 +148,7 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
       const retained = await ask({ key: "keepProcesses", label: "Keep production processes", defaultValue: Object.keys(options.processes).join(","), choices: Object.keys(options.processes), multiple: true });
       options.processes = Object.fromEntries(Object.entries(options.processes).filter(([name]) => retained.split(",").includes(name)));
     }
-    const suggestionConfig = parseConfig({ ...raw, framework: options.framework, deployment: options.deployment, packageManager: options.packageManager, packageManagerVersion: options.packageManagerVersion }, root);
+    const suggestionConfig = parseConfig({ ...raw, framework: options.framework, deployment: options.deployment, javascriptRuntime: options.javascriptRuntime ?? "node", packageManager: options.packageManager, packageManagerVersion: options.packageManagerVersion }, root);
     const suggestions = adapter.suggestProcesses?.(suggestionConfig, manifest) ?? scriptProcessSuggestions(suggestionConfig, manifest);
     for (const [name, suggestion] of Object.entries(suggestions)) {
       if (!Object.hasOwn(options.processes, name) && await choose(`process-${name}`, `Add production process: ${suggestion.label}?`, "no", ["yes", "no"]) === "yes") options.processes = { ...options.processes, [name]: suggestion.definition };

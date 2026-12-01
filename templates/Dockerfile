@@ -4,7 +4,7 @@ ARG NODE_IMAGE=@NODE_IMAGE@
 FROM ${NODE_IMAGE} AS base
 COPY ship/runtime-version.mjs ship/check-runtime.mjs /usr/local/lib/ship/
 RUN node /usr/local/lib/ship/check-runtime.mjs
-@PACKAGE_MANAGER_SETUP@
+@BUN_RUNTIME@@PACKAGE_MANAGER_SETUP@
 WORKDIR /app
 
 FROM base AS dependencies

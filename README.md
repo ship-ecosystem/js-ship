@@ -173,8 +173,9 @@ and are not included. Browser tools never enter production releases.
 
 | Adapter key | Development/build defaults | Production |
 | --- | --- | --- |
-| `generic` | `dev`, optional `build` | `start` script in Node |
+| `generic` | `dev`, optional `build` | `start` script in Node or Bun |
 | `expressjs`, `fastify` | `dev`, optional `build` | `start` script in Node |
+| `hono` | `dev`, optional `build` | `start` script in Node or Bun |
 | `nestjs` | `start:dev`, `build` | `start:prod` script in Node |
 | `react`, `vue`, `svelte` | Vite `dev` and `build` scripts | Static `dist/`, SPA routing, unprivileged Nginx |
 | `vitepress` | `docs:dev`/`docs:build` (or `dev`/`build`) | Generated HTML, proper 404s, unprivileged Nginx |
@@ -196,6 +197,12 @@ remains in the application's own config; Ship validates expected output during b
 Node server adapters run your existing scripts. The application must listen on
 `0.0.0.0` and honor `PORT`; Ship supplies `HOST` and `PORT` but does not rewrite
 Express/Fastify/NestJS application source.
+
+For a generic or Hono server, choose Bun with `ship init --runtime bun`.
+The image contains a pinned Bun binary and Ship runs the application's
+`dev` and `start` scripts with it. The project's npm, pnpm, or Yarn lockfile
+still controls dependency installation. Use `ship bun` in a running Bun app
+or `ship run bun` for a setup command before startup.
 
 Vite adapters currently require a direct Vite dev script and a build script
 ending in `vite build` (e.g. `vue-tsc -b && vite build`). SSR builds require a

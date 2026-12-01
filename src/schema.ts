@@ -32,6 +32,7 @@ export function createConfigSchema(registry?: ExtensionRegistry): Record<string,
     name: { ...named, description: "Project identity used in image, network and volume names. Defaults to the directory name." },
     framework: { type: "string", enum: [...adapters.keys()], default: "generic", description: "Framework adapter. Init detects built-ins from package.json; custom adapters are selected explicitly." },
     deployment: { type: "string", enum: ["node", "static"], description: "Runtime strategy. Supported modes depend on the framework adapter." },
+    javascriptRuntime: { type: "string", enum: ["node", "bun"], default: "node", description: "Server runtime. Bun supports generic and Hono server projects." },
     node: { type: "string", enum: Object.keys(NODE_MINIMUMS), default: "24", description: "Container Node major. Host and build images must meet the bundled runtime floors." },
     packageManager: { type: "string", enum: ["npm", "pnpm", "yarn"], default: "npm" },
     packageManagerVersion: { type: "string", pattern: EXACT_VERSION.source, examples: [DEFAULT_NPM_VERSION, "12.21.0", "4.18.1"], description: "Exact stable version; must match package.json when declared there." },
@@ -66,6 +67,9 @@ export function createConfigSchema(registry?: ExtensionRegistry): Record<string,
     }), description: "Explicit public values and temporary build credentials; runtime .env files are excluded from builds." },
   }),
   allOf: [{
+    if: { properties: { javascriptRuntime: { const: "bun" } }, required: ["javascriptRuntime"] },
+    then: { properties: { framework: { enum: ["generic", "hono"] }, deployment: { const: "node" } } },
+  }, {
     if: { properties: { packageManager: { const: "yarn" } }, required: ["packageManager"] },
     then: { properties: {
       packageManagerVersion: { type: "string", allOf: [{ pattern: EXACT_VERSION.source }, { pattern: "^4\\." }] },

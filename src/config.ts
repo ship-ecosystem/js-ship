@@ -7,7 +7,7 @@ import { DEFAULT_NPM_VERSION, EXACT_VERSION } from "./versions.js";
 
 import { NAME, INSTANCE, RESERVED, RELATIVE_PATH, SCRIPT_NAME, BASE_PATH, NETWORK_NAME, ENV_NAME, PUBLIC_PREFIX, PUBLISHED_PORT } from "./config-rules.js";
 export { NAME, INSTANCE, RESERVED } from "./config-rules.js";
-const FIELDS = new Set(["$schema", "extensions", "workspace", "build", "framework", "deployment", "serverEntry", "runtimeFiles", "angularProject", "mongodbMode", "node", "name", "packageManager", "packageManagerVersion", "scripts", "port", "outputDirectory", "staticRouting", "basePath", "services", "additionalServices", "serviceNames", "externalNetwork", "publishPorts", "portPublishing", "hostUser", "siloImage", "processes", "deployCommands"]);
+const FIELDS = new Set(["$schema", "extensions", "workspace", "build", "framework", "deployment", "javascriptRuntime", "serverEntry", "runtimeFiles", "angularProject", "mongodbMode", "node", "name", "packageManager", "packageManagerVersion", "scripts", "port", "outputDirectory", "staticRouting", "basePath", "services", "additionalServices", "serviceNames", "externalNetwork", "publishPorts", "portPublishing", "hostUser", "siloImage", "processes", "deployCommands"]);
 export const safeRelativePath = (value: unknown): value is string => typeof value === "string" && RELATIVE_PATH.test(value);
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 export async function exists(path: string): Promise<boolean> {
@@ -93,6 +93,11 @@ export function parseConfig(data: unknown, root: string): ShipConfig {
   const framework = text("framework", "generic");
   const deployment = data.deployment ?? (["react", "vue", "svelte", "vitepress", "angular", "astro", "gatsby"].includes(framework) ? "static" : "node");
   if (deployment !== "node" && deployment !== "static") problems.push("deployment must be node or static.");
+  const javascriptRuntime = data.javascriptRuntime ?? "node";
+  if (javascriptRuntime !== "node" && javascriptRuntime !== "bun") problems.push("javascriptRuntime must be node or bun.");
+  if (javascriptRuntime === "bun" && (deployment !== "node" || !["generic", "hono"].includes(framework))) {
+    problems.push("Bun supports generic and Hono server applications with deployment: node.");
+  }
   const serverEntry = data.serverEntry ?? null;
   if (serverEntry !== null && !safeRelativePath(serverEntry)) problems.push("serverEntry must be a safe relative path.");
   const runtimeFiles = data.runtimeFiles ?? [];
@@ -106,7 +111,7 @@ export function parseConfig(data: unknown, root: string): ShipConfig {
   const name = text("name", projectName(root));
   if (!NAME.test(name)) problems.push("name must start with a lowercase letter and contain lowercase letters, digits, hyphens or underscores.");
   const packageManager = text("packageManager", "npm");
-  if (!["npm", "pnpm", "yarn"].includes(packageManager)) problems.push("packageManager must be npm, pnpm or yarn. Bun is not implemented yet.");
+  if (!["npm", "pnpm", "yarn"].includes(packageManager)) problems.push("packageManager must be npm, pnpm or yarn. Set javascriptRuntime to bun to run a supported server with Bun.");
   const packageManagerVersion = text("packageManagerVersion", packageManager === "npm" ? DEFAULT_NPM_VERSION : "");
   if (!EXACT_VERSION.test(packageManagerVersion)) problems.push("packageManagerVersion must be an exact stable version, such as 12.2.2.");
   if (packageManager === "yarn" && !/^4\./.test(packageManagerVersion)) problems.push("Yarn support requires an exact Yarn 4 version with node_modules; Classic, Yarn 2/3 and Plug’n’Play are not supported.");
@@ -196,7 +201,7 @@ export function parseConfig(data: unknown, root: string): ShipConfig {
   const siloImage = data.siloImage ?? "standard";
   if (siloImage !== "standard" && siloImage !== "distroless") problems.push("siloImage must be standard or distroless.");
   if (problems.length) throw new ConfigError(problems);
-  return { extensions, workspace, build, framework, deployment: deployment as ShipConfig["deployment"], serverEntry: serverEntry as string | null,
+  return { extensions, workspace, build, framework, deployment: deployment as ShipConfig["deployment"], javascriptRuntime: javascriptRuntime as ShipConfig["javascriptRuntime"], serverEntry: serverEntry as string | null,
     runtimeFiles: runtimeFiles as string[], angularProject: angularProject as string | null, mongodbMode: mongodbMode as ShipConfig["mongodbMode"],
     node, name, packageManager: packageManager as ShipConfig["packageManager"], packageManagerVersion,
     scripts, outputDirectory: outputDirectory as string | null, staticRouting: staticRouting as ShipConfig["staticRouting"], basePath: basePath as string, port: port as number, services, additionalServices,

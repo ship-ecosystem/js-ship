@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { resolveWorkspace } from "./workspaces.js";
 import { SERVICE_IMAGES } from "./service-images.js";
-import { IMAGES, NODE_MINIMUMS } from "./images.js";
+import { BUN_IMAGE, IMAGES, NODE_MINIMUMS } from "./images.js";
 import { createConfigSchema } from "./schema.js";
 import { adapterFor, builtinAdapters } from "./adapters.js";
 import { loadExtensions } from "./extensions.js";
@@ -16,6 +16,7 @@ const shell = (args: readonly string[]): string => args.map(quote).join(" ");
 export function templateSettings(config: ShipConfig, workspacePackages: readonly string[] = [], registry?: ExtensionRegistry): Record<string, unknown> {
   const plan = adapterFor(config, registry).packaging(config);
   return { format: 9, packaging: JSON.stringify(plan), buildArguments: JSON.stringify(adapterFor(config, registry).buildArguments?.(config) ?? null), extensions: registry && (registry.extensions.length || config.extensions.length) ? registry.fingerprint : null, images: JSON.stringify(IMAGES), serviceImages: JSON.stringify(SERVICE_IMAGES), workspace: JSON.stringify(config.workspace), workspacePackages: JSON.stringify(workspacePackages), build: JSON.stringify({ publicEnv: Object.keys(config.build.publicEnv).sort(), secrets: config.build.secrets, npmrc: config.build.npmrc }), packageManager: config.packageManager, ...(config.packageManager === "yarn" ? { yarnNodeModules: 1 } : {}), ...(config.workspace && plan.kind === "node" && ["next", "nuxt"].includes(config.framework) ? { isolatedWorkspace: 1 } : {}), framework: config.framework, deployment: config.deployment,
+    ...(config.javascriptRuntime === "bun" ? { javascriptRuntime: "bun", bunImage: BUN_IMAGE } : {}),
     kind: plan.kind, outputDirectory: plan.outputDirectory, routing: plan.routing, basePath: config.basePath,
     entrypoint: plan.entrypoint ?? null, runtimeFiles: JSON.stringify(config.runtimeFiles), angularProject: config.angularProject,
     ...(config.framework === "gatsby" ? { gatsbyStaticHeaders: 1 } : {}),
@@ -64,6 +65,7 @@ export async function renderTemplates(config: ShipConfig, workspacePackages: rea
   const secretMounts = config.build.secrets.map(key => `--mount=type=secret,id=ship_build_${key},env=${key},required=true `).join("");
   const replacements: Record<string, string> = {
     "@PACKAGE_MANAGER_SETUP@": setup, "@NODE_IMAGE@": IMAGES.node24,
+    "@BUN_RUNTIME@": config.javascriptRuntime === "bun" ? `COPY --from=${BUN_IMAGE} /usr/local/bin/bun /usr/local/bin/bun\n` : "",
     "@DEPENDENCY_COPY@": config.workspace || config.packageManager === "yarn" ? "COPY . ." : `COPY package.json ${manager.lockfile} ./`,
     "@DEVELOPMENT_DEPENDENCY_DIRS@": shell(["/app/node_modules", ...workspacePackages.map(path => `/app/${path}/node_modules`)]),
     "@INSTALL@": `${npmrcMount}${npmrcEnv}${shell(manager.install)}`,

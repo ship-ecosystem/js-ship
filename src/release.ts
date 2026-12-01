@@ -202,9 +202,9 @@ async function writeRelease(root: string, config: ShipConfig, tag: string, runne
         role: name === app ? "app" : Object.hasOwn(config.processes, name) ? "process" : "infrastructure", image: service.image,
         healthcheck: !!service.healthcheck && !(service.healthcheck as { disable?: boolean }).disable && (service.healthcheck as { test?: string[] }).test?.[0] !== "NONE", volumes: namedVolumes(service, compose),
       }])),
-      framework: config.framework === "generic" ? null : config.framework, runtime: plan.kind === "static" ? "nginx" : "node",
+      framework: config.framework === "generic" ? null : config.framework, runtime: plan.kind === "static" ? "nginx" : config.javascriptRuntime,
       env: { file: includeEnv ? ".env" : null, keys, referenced: interpolation.referenced, required: sorted([...interpolation.required, ...(description?.requiredEnv ?? [])]) }, deploy, requires: { networks: sorted(externalNetworks(config)) },
-      console: { service: app, user: plan.kind === "static" ? "101" : "node", shell: ["sh"], commands: plan.kind === "static" ? {} : { node: ["node"], [config.packageManager]: [config.packageManager], ...(description?.console ?? {}) } },
+      console: { service: app, user: plan.kind === "static" ? "101" : "node", shell: ["sh"], commands: plan.kind === "static" ? {} : { node: ["node"], ...(config.javascriptRuntime === "bun" ? { bun: ["bun"] } : {}), [config.packageManager]: [config.packageManager], ...(description?.console ?? {}) } },
       extensions: { definitions: registry.extensions, fingerprint: registry.fingerprint },
     };
     await writeFile(join(stage, "docker-compose.yml"), render(compose));

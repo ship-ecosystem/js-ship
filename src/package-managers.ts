@@ -23,7 +23,7 @@ export function manifestManager(manifest: ProjectManifest): { name: PackageManag
   if (manifest.packageManager === undefined) return null;
   if (typeof manifest.packageManager !== "string") throw new ConfigError(["package.json packageManager must be an exact npm@VERSION, pnpm@VERSION or yarn@VERSION string."]);
   const match = MANIFEST_MANAGER.exec(manifest.packageManager);
-  if (!match || !EXACT_VERSION.test(match[2]!)) throw new ConfigError(["package.json packageManager must pin npm, pnpm or Yarn to an exact stable version, such as yarn@4.18.1. Bun is not implemented yet."]);
+  if (!match || !EXACT_VERSION.test(match[2]!)) throw new ConfigError(["package.json packageManager must pin npm, pnpm or Yarn to an exact stable version, such as yarn@4.18.1."]);
   if (match[1] === "yarn" && !match[2]!.startsWith("4.")) throw new ConfigError(["Yarn support requires an exact Yarn 4 version."]);
   return { name: match[1] as PackageManagerName, version: match[2]! };
 }

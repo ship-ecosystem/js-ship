@@ -30,7 +30,7 @@ Project setup
   init [--database PROVIDER|none] [--cache PROVIDER|none] [--force]
        [--framework NAME] [--package-manager npm|pnpm|yarn]
        [--package-manager-version VERSION] [--no-interaction]
-       [--deployment node|static] [--angular-project NAME]
+       [--deployment node|static] [--runtime node|bun] [--angular-project NAME]
        [--mongodb-mode standalone|replica-set] [--workspace PATH]
        [--name NAME] [--node MAJOR] [--service GROUP=PROVIDER ...]
        [--additional-service GROUP=PROVIDER:NAME ...] [--remove-instance NAME ...]
@@ -52,6 +52,7 @@ Development
   npm ARGUMENTS...           Run npm inside app (arguments passed unchanged)
   pnpm ARGUMENTS...           Run pnpm inside a pnpm app
   yarn ARGUMENTS...           Run Yarn inside a Yarn app
+  bun ARGUMENTS...            Run Bun inside a Bun app
   test [-- ARGUMENTS...]     Run the selected browser test tool (after ship up)
 
 Diagnostics
@@ -63,14 +64,14 @@ Production
   build [--no-cache]         Build project-owned production images
   release --tag TAG [--no-env] [--force] Export a Docker-only release under dist/ship/TAG
 
-Adapters: generic, react, vue, angular, svelte, nestjs, fastify, expressjs,
+Adapters: generic, react, vue, angular, svelte, nestjs, fastify, expressjs, hono,
           next, nuxt, sveltekit, astro, vitepress, tanstack-start, gatsby.
 Package managers: pinned npm, pnpm and Yarn 4 (node_modules). See docs/services.md for infrastructure and testing services.
 Init prompts in terminals; --no-interaction skips all questions.
 Deployment modes and verification status are documented in docs/frameworks.md.
 `;
 
-const knownCommands = new Set(["init", "up", "run", "down", "ps", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "check", "config:test", "doctor", "build", "release", "test", "package-manager"]);
+const knownCommands = new Set(["init", "up", "run", "down", "ps", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "bun", "check", "config:test", "doctor", "build", "release", "test", "package-manager"]);
 
 function printHelp(command?: string): void {
   if (!command) { console.log(HELP); return; }
@@ -108,12 +109,12 @@ async function main(argv: string[]): Promise<void> {
   }
   if (["--version", "-V"].includes(command)) { console.log(VERSION); return; }
   if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
-  if (args.length === 1 && ["--help", "-h"].includes(args[0]!) && !["npm", "pnpm", "yarn"].includes(command)) {
+  if (args.length === 1 && ["--help", "-h"].includes(args[0]!) && !["npm", "pnpm", "yarn", "bun"].includes(command)) {
     printHelp(command); return;
   }
   if (command === "init") {
     const opts = options(args, { database: { type: "string" }, cache: { type: "string" }, framework: { type: "string" },
-      "package-manager": { type: "string" }, "package-manager-version": { type: "string" }, deployment: { type: "string" },
+      "package-manager": { type: "string" }, "package-manager-version": { type: "string" }, deployment: { type: "string" }, runtime: { type: "string" },
       "angular-project": { type: "string" }, "mongodb-mode": { type: "string" }, workspace: { type: "string" }, name: { type: "string" }, node: { type: "string" }, "silo-image": { type: "string" }, "no-host-user": { type: "boolean" },
       service: { type: "string", multiple: true }, "additional-service": { type: "string", multiple: true }, "remove-instance": { type: "string", multiple: true }, "process-definition": { type: "string", multiple: true }, "no-network": { type: "boolean" }, process: { type: "string", multiple: true }, network: { type: "string", multiple: true }, "deploy-command": { type: "string", multiple: true }, "publish-development": { type: "string", multiple: true }, "publish-production": { type: "string", multiple: true }, force: { type: "boolean" }, "no-interaction": { type: "boolean" } });
     let initOptions: InitOptions = { ...(typeof opts.database === "string" ? { database: opts.database } : {}),
@@ -121,6 +122,7 @@ async function main(argv: string[]): Promise<void> {
       ...(typeof opts["package-manager"] === "string" ? { packageManager: opts["package-manager"] } : {}),
       ...(typeof opts["package-manager-version"] === "string" ? { packageManagerVersion: opts["package-manager-version"] } : {}),
       ...(typeof opts.deployment === "string" ? { deployment: opts.deployment } : {}),
+      ...(typeof opts.runtime === "string" ? { javascriptRuntime: opts.runtime } : {}),
       ...(typeof opts["angular-project"] === "string" ? { angularProject: opts["angular-project"] } : {}),
       ...(typeof opts["mongodb-mode"] === "string" ? { mongodbMode: opts["mongodb-mode"] } : {}), ...(typeof opts.workspace === "string" ? { workspace: opts.workspace } : {}), force: opts.force === true };
     for (const key of ["name", "node"] as const) if (typeof opts[key] === "string") initOptions[key] = opts[key];
@@ -275,6 +277,10 @@ async function main(argv: string[]): Promise<void> {
   if (command === "exec") {
     if (args.length < 2 || args[0]!.startsWith("-")) throw new ConfigError(["Usage: ship exec SERVICE COMMAND [ARGUMENTS...]" ]);
     await run(applicationCommand(args[0]!, args.slice(1)), root); return;
+  }
+  if (command === "bun") {
+    if (config.javascriptRuntime !== "bun") throw new ConfigError(["Select the Bun runtime with ship init --runtime bun first."]);
+    await run(applicationCommand(app, ["bun", ...args]), root); return;
   }
   if (command === "shell") {
     if (args.length > 1 || args[0]?.startsWith("-")) throw new ConfigError(["Usage: ship shell [SERVICE]"]);
