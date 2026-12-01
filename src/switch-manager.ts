@@ -55,8 +55,8 @@ export async function switchPackageManager(root: string, target: string, runner:
     await execute(["sh", "-eu", "-c", [
       'distribution="$1"; shift',
       'prefix=$(mktemp -d)',
-      'npm install --prefix "$prefix" --engine-strict --no-audit --no-fund ' + (name === "pnpm" ? '--allow-scripts=pnpm ' : '') + '"$distribution"',
-      'export PATH="$prefix/node_modules/.bin:$PATH"',
+      'npm install --global --prefix "$prefix" --engine-strict --no-audit --no-fund ' + (name === "pnpm" ? '--allow-scripts=pnpm ' : '') + '"$distribution"',
+      'export PATH="$prefix/bin:$PATH"',
       'exec "$@"',
     ].join("\n"), "ship-package-manager", `${distribution}@${version}`, ...install], { atProjectRoot: true, temporaryDependencies: true });
     if (!await exists(resolve(root, packageManagers[name].lockfile))) throw new ConfigError([`${name} did not create ${packageManagers[name].lockfile}; manifests will be restored.`]);
