@@ -307,8 +307,7 @@
               "mail",
               "testing",
               "broadcasting",
-              "broker",
-              "queue-dashboard"
+              "broker"
             ]
           },
           "service": {
@@ -329,12 +328,9 @@
               "elasticsearch",
               "typesense",
               "mailpit",
-              "playwright",
               "cypress",
               "centrifugo",
-              "rabbitmq",
-              "selenium",
-              "bull-board"
+              "rabbitmq"
             ]
           },
           "name": {
@@ -479,9 +475,7 @@
               "properties": {
                 "service": {
                   "enum": [
-                    "playwright",
-                    "cypress",
-                    "selenium"
+                    "cypress"
                   ]
                 }
               }
@@ -524,27 +518,6 @@
                 "service": {
                   "enum": [
                     "rabbitmq"
-                  ]
-                }
-              }
-            }
-          },
-          {
-            "if": {
-              "properties": {
-                "group": {
-                  "const": "queue-dashboard"
-                }
-              },
-              "required": [
-                "group"
-              ]
-            },
-            "then": {
-              "properties": {
-                "service": {
-                  "enum": [
-                    "bull-board"
                   ]
                 }
               }

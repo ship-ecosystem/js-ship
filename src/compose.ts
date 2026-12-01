@@ -29,6 +29,7 @@ export function selections(config: ShipConfig, environment: Environment, root?: 
     const services = registry?.services ?? builtinServices;
     const definition = services.get(entry.service);
     if (!definition || definition.group !== entry.group) throw new ConfigError([`Unknown ${entry.group} service ${entry.service}. Available: ${[...services.values()].map(service => `${service.key} (${service.group})`).join(", ")}.`]);
+    if (entry.name && definition.supportsNamedInstances === false) throw new ConfigError([`${entry.service} does not support named instances.`]);
     const resource = entry.name ? `${entry.service}-${entry.name}` : entry.service;
     return { definition, context: serviceContext(environment, entry.service, entry.name, config.serviceNames[resource] ?? resource, { config, ...(root ? { projectRoot: root } : {}) }) };
   });

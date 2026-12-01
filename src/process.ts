@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { stripVTControlCharacters } from "node:util";
 import { createReadStream } from "node:fs";
 import { mkdtemp, open, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -56,15 +57,33 @@ export async function buildImages(args: readonly string[], cwd: string, runner: 
   const directory = await mkdtemp(join(tmpdir(), "ship-image-build-"));
   const path = join(directory, "build.log");
   try {
-    const log = await open(path, "w");
+    const log = await open(path, "w+");
     const animate = process.stdin.isTTY && process.stdout.isTTY && process.env.CI === undefined && process.env.TERM !== "dumb";
     const frames = [..."⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"];
-    let frame = 0;
-    const draw = () => process.stdout.write("\r\x1b[2K" + frames[frame++ % frames.length] + " " + message);
+    let frame = 0, detail = "", reading = false, stopped = false, secondLine = false;
+    const draw = () => {
+      const lines = "\r\x1b[2K" + frames[frame++ % frames.length] + " " + message;
+      const width = Math.max(0, (process.stdout.columns ?? 80) - 3);
+      const status = detail.slice(0, width);
+      process.stdout.write(lines + (status || secondLine ? "\n\r\x1b[2K" + (status ? "  \x1b[2m" + status + "\x1b[0m" : "") + "\x1b[1A" : ""));
+      secondLine ||= !!status;
+    };
+    const refresh = async () => {
+      if (reading || stopped) return;
+      reading = true;
+      try {
+        const { size } = await log.stat();
+        const contents = Buffer.alloc(Math.min(size, 4096));
+        await log.read(contents, 0, contents.length, size - contents.length);
+        detail = stripVTControlCharacters(contents.toString()).split(/[\r\n]/).map(line => line.replace(/[\u0000-\u001f\u007f-\u009f]/g, "").trim()).filter(Boolean).at(-1) ?? "";
+        if (!stopped) draw();
+      } catch { /* the log remains available for normal build diagnostics */ }
+      finally { reading = false; }
+    };
     let timer: NodeJS.Timeout | undefined;
     if (animate) {
       draw();
-      timer = setInterval(draw, 80);
+      timer = setInterval(() => void refresh(), 80);
     } else {
       console.log(message);
     }
@@ -73,7 +92,9 @@ export async function buildImages(args: readonly string[], cwd: string, runner: 
         await runner(args, cwd, { outputFd: log.fd });
       } finally {
         if (timer) {
+          stopped = true;
           clearInterval(timer);
+          if (secondLine) process.stdout.write("\n\r\x1b[2K\x1b[1A");
           process.stdout.write("\r\x1b[2K" + message + "\n");
         }
         await log.close();

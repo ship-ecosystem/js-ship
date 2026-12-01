@@ -30,10 +30,10 @@ test('wizard configures service groups, named instances, processes and networks 
  const root = await mkdtemp(join(tmpdir(), 'ship-wizard-')); t.after(() => rm(root, { recursive: true, force: true }));
  await cp(resolve('examples/node'), root, { recursive: true });
  const before = await readdir(root);
- const serviceNames = ['app=events', 'app=billing-app, mysql=billing-db, postgres-analytics=billing-analytics'];
+ const appNames = ['events', 'billing-app'];
  const messages = [];
- const opts = await interactiveInitOptions(root, { name: 'billing' }, async q => ({ serviceGroups: 'database,cache,mail', database: 'mysql', cache: 'redis', mail: 'mailpit', addInstance0: 'yes', instanceGroup0: 'database', instanceService0: 'postgres', instanceName0: 'analytics', externalNetwork: 'proxy,metrics', addProcess0: 'yes', processName0: 'events', processCommand0: 'node events.mjs', processPort0: '4000', processRole0: 'websocket', processHealth0: '/ready', processUrl0: 'EVENTS_URL', confirm: 'yes' })[q.key] ?? (q.key === 'serviceNames' ? serviceNames.shift() : q.defaultValue), value => messages.push(value));
- assert.deepEqual(serviceNames, []);
+ const opts = await interactiveInitOptions(root, { name: 'billing' }, async q => ({ serviceGroups: 'database,cache,mail', database: 'mysql', cache: 'redis', mail: 'mailpit', addInstance0: 'yes', instanceGroup0: 'database', instanceService0: 'postgres', instanceName0: 'analytics', externalNetwork: 'proxy,metrics', addProcess0: 'yes', processName0: 'events', processCommand0: 'node events.mjs', processPort0: '4000', processRole0: 'websocket', processHealth0: '/ready', processUrl0: 'EVENTS_URL', confirm: 'yes', 'serviceName-mysql': 'billing-db', 'serviceName-postgres-analytics': 'billing-analytics' })[q.key] ?? (q.key === 'serviceName-app' ? appNames.shift() : q.defaultValue), value => messages.push(value));
+ assert.deepEqual(appNames, []);
  assert.ok(messages.some(value => value.includes('Example: app=billing-app')));
  assert.deepEqual(await readdir(root), before);
  const config = await initProject(root, opts);
@@ -54,9 +54,9 @@ test('wizard configures service groups, named instances, processes and networks 
  await writeFile(join(root, '.env'), env + '\nCUSTOM_SETTING="keep-me"\n');
  await initProject(root);
  assert.match(await readFile(join(root, '.env'), 'utf8'), /CUSTOM_SETTING="keep-me"/);
- const renamed = await interactiveInitOptions(root, {}, async q => q.key === 'confirm' ? 'yes' : q.key === 'serviceNames' ? 'app=billing-api' : q.defaultValue, () => {});
+ const renamed = await interactiveInitOptions(root, {}, async q => q.key === 'confirm' ? 'yes' : q.key === 'serviceName-app' ? 'billing-api' : q.defaultValue, () => {});
  assert.deepEqual(renamed.serviceNames, { ...stored.serviceNames, app: 'billing-api' });
- const reset = await interactiveInitOptions(root, {}, async q => q.key === 'confirm' ? 'yes' : q.key === 'serviceNames' ? 'none' : q.defaultValue, () => {});
+ const reset = await interactiveInitOptions(root, {}, async q => q.key === 'confirm' ? 'yes' : q.key.startsWith('serviceName-') ? q.key.slice('serviceName-'.length) : q.defaultValue, () => {});
  assert.deepEqual(reset.serviceNames, {});
 });
 import { run } from '../dist/process.js';

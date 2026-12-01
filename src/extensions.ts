@@ -79,7 +79,7 @@ function adapter(value: unknown): FrameworkAdapter {
 function service(value: unknown): ServiceDefinition {
   if (!object(value) || typeof value.key !== "string" || !NAME.test(value.key) || typeof value.group !== "string" || !NAME.test(value.group) || typeof value.label !== "string" || !value.label.trim()) fail("services need valid key/group names and a label.");
   for (const key of ["compose", "appEnvironment"]) if (typeof value[key] !== "function") fail(`service ${value.key} needs ${key}().`);
-  for (const flag of ["developmentOnly", "onDemand"]) if (value[flag] !== undefined && typeof value[flag] !== "boolean") fail(`service ${value.key} ${flag} must be boolean.`);
+  for (const flag of ["developmentOnly", "onDemand", "supportsNamedInstances"]) if (value[flag] !== undefined && typeof value[flag] !== "boolean") fail(`service ${value.key} ${flag} must be boolean.`);
   if (value.http !== undefined && typeof value.http !== "function") fail(`service ${value.key} http must be a function.`);
   if (value.databaseShell !== undefined && typeof value.databaseShell !== "function") fail(`service ${value.key} databaseShell must be a function.`);
   const volumes = value.volumes ?? [];

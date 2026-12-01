@@ -77,6 +77,7 @@ export interface ServiceDefinition {
   readonly volumes?: readonly string[];
   readonly developmentOnly?: boolean;
   readonly onDemand?: boolean;
+  readonly supportsNamedInstances?: boolean;
   compose(context: ServiceContext): ComposeService;
   appEnvironment(context: ServiceContext): Variables;
   http?(context: ServiceContext): readonly HttpEndpoint[];

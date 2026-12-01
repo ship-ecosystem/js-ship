@@ -18,6 +18,7 @@ export function createConfigSchema(registry?: ExtensionRegistry): Record<string,
   const services = registry?.services ?? builtinServices;
   const groups = [...new Set([...services.values()].map(service => service.group))];
   const choices = (group: string) => [...services.values()].filter(service => service.group === group).map(service => service.key);
+  const namedChoices = (group: string) => choices(group).filter(key => services.get(key)?.supportsNamedInstances !== false);
   return {
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "JavaScript Ship configuration",
@@ -45,9 +46,9 @@ export function createConfigSchema(registry?: ExtensionRegistry): Record<string,
     mongodbMode: { type: "string", enum: ["standalone", "replica-set"], default: "replica-set" },
     services: { ...closed(Object.fromEntries(groups.map(group => [group, { enum: choices(group) }]))), default: {} },
     additionalServices: { type: "array", default: [], items: {
-      ...closed({ group: { enum: groups }, service: { enum: [...services.keys()] }, name: { type: "string", pattern: INSTANCE.source } }),
+      ...closed({ group: { enum: groups.filter(group => namedChoices(group).length) }, service: { enum: [...services.values()].filter(service => service.supportsNamedInstances !== false).map(service => service.key) }, name: { type: "string", pattern: INSTANCE.source } }),
       required: ["group", "service", "name"],
-      allOf: groups.map(group => ({ if: { properties: { group: { const: group } }, required: ["group"] }, then: { properties: { service: { enum: choices(group) } } } })),
+      allOf: groups.filter(group => namedChoices(group).length).map(group => ({ if: { properties: { group: { const: group } }, required: ["group"] }, then: { properties: { service: { enum: namedChoices(group) } } } })),
     } },
     serviceNames: { type: "object", propertyNames: named, additionalProperties: named, default: {}, description: "Rename app or selected services; persistent resource identities stay stable." },
     externalNetwork: { ...nullable({ anyOf: [{ type: "string", pattern: NETWORK_NAME.source }, { type: "array", minItems: 1, uniqueItems: true, items: { type: "string", pattern: NETWORK_NAME.source } }] }), default: null },

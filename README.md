@@ -101,7 +101,8 @@ Do not commit `.env`, `.env.production`, private registry configuration or build
 | `ship npm\|pnpm\|yarn ARGUMENTS...` | Proxy the selected package manager inside app |
 | `ship package-manager TOOL[@VERSION] [--yes] [--force]` | Switch or update the pinned tool from a disposable development container |
 | `ship test [-- ARGUMENTS...]` | Run the selected browser testing tool after `ship up` |
-| `ship config:test` | Validate project, templates, both Compose models and production credentials without Docker |
+| `ship ps [OPTIONS] [SERVICE...]` | Show development containers and their published ports |
+| `ship check` | Validate project, templates, both Compose models and production credentials without Docker. `config:test` is an alias |
 | `ship doctor [--json]` | Diagnose Docker/Compose, effective configuration and service state without changing the project |
 | `ship build [--no-cache]` | Build every unique project-owned production image |
 | `ship release --tag TAG [--no-env] [--force]` | Build the production images and assemble the portable release |
@@ -114,8 +115,8 @@ for example); PHP-only artisan/composer shortcuts have no JS equivalent to expos
 
 ### Image build output
 
-Ship shows a spinner while Docker builds images and a plain progress line in
-CI or without an interactive terminal. Docker still uses its build cache.
+Ship shows a spinner and the latest Docker activity while images build. CI
+and noninteractive runs show a plain progress line. Docker still uses its cache.
 Successful build logs are hidden by default. A failed build prints Docker's
 diagnostics and returns Docker's exit code.
 

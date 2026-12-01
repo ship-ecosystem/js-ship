@@ -36,6 +36,7 @@ function portable(key: string): ServiceDefinition {
   };
   return {
     key, label: data.label, group: data.group, volumes: key === "cypress" ? ["node-modules", "app-modules"] : suffixes,
+    ...(key === "playwright" ? { supportsNamedInstances: false } : {}),
     ...(Object.keys(data.prod).length === 0 ? { developmentOnly: true } : {}),
     ...(key === "cypress" ? { onDemand: true } : {}),
     compose(c) {
@@ -109,12 +110,14 @@ function publicUrlSetting(c: ServiceContext): string {
 }
 function appUrl(c: ServiceContext): string { return `http://${c.config?.serviceNames.app ?? "app"}:${c.config?.port ?? 3000}`; }
 const selenium: ServiceDefinition = {
+  supportsNamedInstances: false,
   key: "selenium", label: "Selenium WebDriver (Chromium)", group: "testing", developmentOnly: true,
   compose: () => ({ expose: [4444], image: SERVICE_IMAGES.selenium, shm_size: "2gb", init: true,
     healthcheck: { test: ["CMD-SHELL", "/opt/bin/check-grid.sh --host 0.0.0.0 --port 4444"], interval: "5s", timeout: "10s", retries: 20, start_period: "20s" } }),
   appEnvironment: c => c.environment === "development" ? { SELENIUM_REMOTE_URL: `http://${c.serviceName}:4444/wd/hub`, WEBDRIVER_BASE_URL: appUrl(c) } : {},
 };
 const bullBoard: ServiceDefinition = {
+  supportsNamedInstances: false,
   key: "bull-board", label: "Bull Board queue dashboard", group: "queue-dashboard",
   compose(c) {
     const cache = c.config?.services.cache;

@@ -24,18 +24,13 @@ const text = (value: unknown, fallback = ""): string => typeof value === "string
 export const shouldPromptInit = (inputTTY: boolean, outputTTY: boolean, noInteraction: boolean, ci: string | undefined): boolean =>
   inputTTY && outputTTY && !noInteraction && (!ci || ci === "false" || ci === "0");
 
-function parseServiceNames(answer: string, defaults: readonly string[], processes: readonly string[], current: Record<string, string>): Record<string, string> | undefined {
-  const names = new Map<string, string>();
-  if (answer && answer !== "none") for (const entry of answer.split(",")) {
-    const [key, name, extra] = entry.split("=").map(part => part.trim());
-    if (!key || !name || extra !== undefined || !defaults.includes(key) || !NAME.test(key) || !NAME.test(name) || names.has(key)) return undefined;
-    names.set(key, name);
-  }
-  const result = answer === "none" ? {} : { ...current, ...Object.fromEntries(names) };
-  const finalNames = [...defaults.map(key => Object.hasOwn(result, key) ? result[key]! : key), ...processes];
-  if (new Set(finalNames).size !== finalNames.length) return undefined;
-  return Object.fromEntries(Object.entries(result).filter(([key, name]) => key !== name));
-}
+const serviceClients: Record<string, readonly string[]> = {
+  postgres: ["pg", "postgres"], mysql: ["mysql2"], mariadb: ["mariadb", "mysql2"], mongodb: ["mongodb", "mongoose"],
+  sqlserver: ["mssql", "tedious"], redis: ["redis", "ioredis"], valkey: ["redis", "ioredis"], rabbitmq: ["amqplib"],
+  garage: ["@aws-sdk/client-s3"], seaweedfs: ["@aws-sdk/client-s3"], rustfs: ["@aws-sdk/client-s3"], silo: ["@aws-sdk/client-s3"],
+  playwright: ["@playwright/test", "playwright"], cypress: ["cypress"], selenium: ["selenium-webdriver", "webdriverio"],
+  "bull-board": ["bullmq"], meilisearch: ["meilisearch"], elasticsearch: ["@elastic/elasticsearch"], typesense: ["typesense"],
+};
 
 /** Collect choices without installing dependencies, invoking Docker or writing project files. */
 export async function interactiveInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void): Promise<InitOptions> {
@@ -93,14 +88,21 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const existingServices = object(raw.services) ? raw.services as Record<string, string> : {};
   const groups = [...new Set([...registry.services.values()].map(s => s.group))];
   const availableGroups = groups.filter(group => !Object.hasOwn(supplied.services ?? {}, group) && !((group === "database" || group === "cache") && supplied[group] !== undefined));
-  const categories = await ask({ key: "serviceGroups", label: "Service categories (space to select)", defaultValue: availableGroups.filter(g => existingServices[g]).join(",") || "none", choices: availableGroups, multiple: true });
-  const selectedGroups = categories === "none" || !categories ? [] : categories.split(",").map(v => v.trim());
-  if (selectedGroups.some(g => !availableGroups.includes(g))) throw new ConfigError(["Unknown service category."]);
-  options.services = { ...(options.services ?? existingServices) };
-  for (const group of availableGroups) {
-    if (!selectedGroups.includes(group)) { delete options.services[group]; continue; }
-    const choices = [...registry.services.values()].filter(service => service.group === group).map(service => service.key);
-    options.services[group] = await choose(group, `${group} provider`, existingServices[group] ?? choices[0]!, choices);
+  for (let attempt = 0; ; attempt++) {
+    const suffix = attempt || "";
+    const categories = availableGroups.length ? await ask({ key: `serviceGroups${suffix}`, label: "Service categories (space to select)", defaultValue: availableGroups.filter(g => existingServices[g]).join(",") || "none", choices: availableGroups, multiple: true }) : "none";
+    const selectedGroups = categories === "none" || !categories ? [] : categories.split(",").map(v => v.trim());
+    if (selectedGroups.some(g => !availableGroups.includes(g))) throw new ConfigError(["Unknown service category."]);
+    options.services = { ...(supplied.services ?? existingServices) };
+    for (const group of availableGroups) {
+      if (!selectedGroups.includes(group)) { delete options.services[group]; continue; }
+      const choices = [...registry.services.values()].filter(service => service.group === group).map(service => service.key);
+      const provider = await choose(`${group}${suffix}`, `${group} provider`, existingServices[group] ?? choices[0]!, [...choices, "none"]);
+      if (provider === "none") delete options.services[group];
+      else options.services[group] = provider;
+    }
+    const configured = [...Object.values(options.services), supplied.database, supplied.cache].some(value => value && value !== "none");
+    if (configured || !availableGroups.length || await choose(`appOnly${suffix}`, "No providers selected", "app only", ["app only", "choose services"]) === "app only") break;
   }
   // Keep database/cache flags authoritative, including their legacy prompt keys.
   for (const group of ["database", "cache"] as const) if (supplied[group] !== undefined) options[group] = supplied[group];
@@ -114,10 +116,12 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
     const keep = await ask({ key: "keepInstances", label: "Keep named instances", choices: additional.map(s => s.name), defaultValue: additional.map(s => s.name).join(","), multiple: true });
     options.additionalServices = additional.filter(s => keep.split(",").includes(s.name));
   }
-  while (await choose(`addInstance${options.additionalServices.length}`, "Add a named service instance?", "no", ["yes", "no"]) === "yes") {
+  const namedServices = [...registry.services.values()].filter(service => service.supportsNamedInstances !== false);
+  const namedGroups = [...new Set(namedServices.map(service => service.group))];
+  while (namedGroups.length && await choose(`addInstance${options.additionalServices.length}`, "Add a named service instance?", "no", ["yes", "no"]) === "yes") {
     const i = options.additionalServices.length;
-    const group = await choose(`instanceGroup${i}`, "Instance category", "database", groups);
-    const choices = [...registry.services.values()].filter(s => s.group === group).map(s => s.key);
+    const group = await choose(`instanceGroup${i}`, "Instance category", namedGroups.includes("database") ? "database" : namedGroups[0]!, namedGroups);
+    const choices = namedServices.filter(s => s.group === group).map(s => s.key);
     const service = await choose(`instanceService${i}`, "Instance provider", choices[0]!, choices);
     const name = await choose(`instanceName${i}`, "Instance name (environment prefix)", "", undefined, v => /^[a-z][a-z0-9_]*$/.test(v) && !options.additionalServices!.some(s => s.name === v));
     options.additionalServices.push({ group, service, name });
@@ -164,17 +168,19 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
     const providers = Object.values({ ...options.services, database: options.database, cache: options.cache }).filter(key => key !== "none");
     const defaults = [...new Set(["app", ...providers, ...options.additionalServices.map(({ service, name }) => `${service}-${name}`)])];
     const previous = object(raw.serviceNames) ? raw.serviceNames : {};
-    const current = Object.fromEntries(defaults.flatMap(key => {
-      const name = previous[key];
-      return typeof name === "string" ? [[key, name] as const] : [];
-    }));
-    const currentAnswer = Object.entries(current).map(([key, name]) => `${key}=${name}`).join(", ");
-    const processes = Object.keys(options.processes);
+    const occupied = new Set(Object.keys(options.processes));
     const example = options.externalNetwork?.length ? `${options.name}-app` : "my-app";
-    inform(`Compose services you can rename: ${defaults.filter(key => NAME.test(key)).join(", ")}. Example: app=${example}. Names must be unique within the project.`);
-    const answer = await choose("serviceNames", "Compose service names (default=custom, comma-separated; none to reset)", currentAnswer,
-      undefined, value => parseServiceNames(value, defaults, processes, current) !== undefined);
-    options.serviceNames = parseServiceNames(answer, defaults, processes, current)!;
+    inform(`Names must be unique within the project. Example: app=${example}.`);
+    options.serviceNames = {};
+    for (const key of defaults) {
+      const fallback = text(previous[key], key);
+      const valid = (value: string) => NAME.test(value) && !occupied.has(value);
+      let suggested = valid(fallback) ? fallback : key;
+      for (let suffix = 2; !valid(suggested); suffix++) suggested = `${key}-${suffix}`;
+      const name = await choose(`serviceName-${key}`, `Compose service name for ${key}`, suggested, undefined, valid);
+      occupied.add(name);
+      if (name !== key) options.serviceNames[key] = name;
+    }
   }
   if (options.portPublishing === undefined) {
     const selections = { development: [] as string[], production: [] as string[] };
@@ -228,6 +234,11 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const { config } = await planInitProject(root, options, registry);
   inform(`Plan: name ${config.name}; Node ${config.node}; ${Object.entries(config.services).map(([g, s]) => `${g}=${s}`).join(", ")}; instances ${config.additionalServices.map(s => s.name).join(", ") || "none"}; processes ${Object.keys(config.processes).join(", ") || "none"}; networks ${JSON.stringify(config.externalNetwork)}; ${config.framework}/${config.deployment}; ${config.packageManager}@${config.packageManagerVersion}; app ${config.workspace?.app ?? "."}; database ${config.services.database ?? "none"}; cache ${config.services.cache ?? "none"}.`);
   if (Object.keys(config.serviceNames).length) inform(`Compose service names: ${Object.entries(config.serviceNames).map(([key, name]) => `${key}=${name}`).join(", ")}.`);
+  const declaredPackages = { ...rootManifest.dependencies, ...rootManifest.devDependencies, ...manifest.dependencies, ...manifest.devDependencies };
+  for (const service of new Set([...Object.values(config.services), ...config.additionalServices.map(entry => entry.service)])) {
+    const clients = serviceClients[service];
+    if (clients && !clients.some(client => Object.hasOwn(declaredPackages, client))) inform(`${service}: add ${clients.join(" or ")} in the application if needed.`);
+  }
   if (config.portPublishing) for (const [environment, ids] of Object.entries(config.portPublishing))
     inform(`${environment} host ports: ${ids.join(", ") || "none"}.`);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);

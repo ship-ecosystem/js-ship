@@ -26,6 +26,7 @@ const HELP = `JavaScript Ship ${VERSION} — development milestone
 
 Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
 
+Project setup
   init [--database PROVIDER|none] [--cache PROVIDER|none] [--force]
        [--framework NAME] [--package-manager npm|pnpm|yarn]
        [--package-manager-version VERSION] [--no-interaction]
@@ -38,10 +39,12 @@ Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
        [--publish-development SERVICE:PORT ... | none] [--publish-production SERVICE:PORT ... | none]
        [--deploy-command COMMAND ...] [--silo-image standard|distroless] [--no-host-user]
   package-manager TOOL[@VERSION] [--yes] [--force]  Switch/update the project tool
-  test [-- ARGUMENTS...]     Run the selected browser test tool (after ship up)
+
+Development
   up                         Build, start, wait for services and HTTP
   run [--env NAME=value] [--] COMMAND...   Run a disposable setup container
   down [--volumes]            Stop; --volumes also deletes persisted data
+  ps [OPTIONS] [SERVICE...]   List development containers and published ports
   exec SERVICE COMMAND...    Execute in a running container
   shell [SERVICE]            Open sh (defaults to app)
   logs [SERVICE] [-f]         Show container logs
@@ -49,8 +52,14 @@ Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
   npm ARGUMENTS...           Run npm inside app (arguments passed unchanged)
   pnpm ARGUMENTS...           Run pnpm inside a pnpm app
   yarn ARGUMENTS...           Run Yarn inside a Yarn app
-  config:test                Check project and both Compose models, no Docker
+  test [-- ARGUMENTS...]     Run the selected browser test tool (after ship up)
+
+Diagnostics
+  check                      Check both Compose models and settings without Docker
+  config:test                Alias for check
   doctor [--json]            Diagnose project/Docker/service issues with recovery hints
+
+Production
   build [--no-cache]         Build project-owned production images
   release --tag TAG [--no-env] [--force] Export a Docker-only release under dist/ship/TAG
 
@@ -60,6 +69,18 @@ Package managers: pinned npm, pnpm and Yarn 4 (node_modules). 22 infrastructure 
 Init prompts in terminals; --no-interaction skips all questions.
 Deployment modes and verification status are documented in docs/frameworks.md.
 `;
+
+const knownCommands = new Set(["init", "up", "run", "down", "ps", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "check", "config:test", "doctor", "build", "release", "test", "package-manager"]);
+
+function printHelp(command?: string): void {
+  if (!command) { console.log(HELP); return; }
+  if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
+  const lines = HELP.split("\n");
+  const start = lines.findIndex(line => line.trimStart().startsWith(`${command} `));
+  const usage = [lines[start]!.trimStart(), ...lines.slice(start + 1).filter((_, index, following) =>
+    following.slice(0, index + 1).every(line => line.startsWith("       ")))];
+  console.log(`Usage: ship ${usage.join("\n")}`);
+}
 
 function options(args: string[], definitions: Record<string, { type: "string" | "boolean"; multiple?: boolean }>): Record<string, string | string[] | boolean | undefined> {
   return parseArgs({ args, options: definitions, strict: true, allowPositionals: false }).values as Record<string, string | string[] | boolean | undefined>;
@@ -81,12 +102,14 @@ async function main(argv: string[]): Promise<void> {
     }
   }
   const command = argv[0] ?? "--help", args = argv.slice(1);
-  if (["--help", "-h", "help"].includes(command)) { console.log(HELP); return; }
+  if (["--help", "-h", "help"].includes(command)) {
+    if (args.length > 1) throw new ConfigError(["Usage: ship help [COMMAND]"]);
+    printHelp(args[0]); return;
+  }
   if (["--version", "-V"].includes(command)) { console.log(VERSION); return; }
-  const known = new Set(["init", "up", "run", "down", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "config:test", "doctor", "build", "release", "test", "package-manager"]);
-  if (!known.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
+  if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
   if (args.length === 1 && ["--help", "-h"].includes(args[0]!) && !["npm", "pnpm", "yarn"].includes(command)) {
-    console.log(HELP); return;
+    printHelp(command); return;
   }
   if (command === "init") {
     const opts = options(args, { database: { type: "string" }, cache: { type: "string" }, framework: { type: "string" },
@@ -164,13 +187,13 @@ async function main(argv: string[]): Promise<void> {
   const registry = await loadExtensions(root, (await readConfig(root)).extensions);
   const config = await loadProject(root, registry);
   const app = config.serviceNames.app ?? "app";
-  if (command === "config:test") {
+  if (command === "check" || command === "config:test") {
     noArgs(args);
     await buildProjectCompose(config, root, "development", "local", registry);
     const model = await buildProjectCompose(config, root, "production", "local", registry);
     const problems = [...await adapterProductionProblems(config, root, registry), ...await productionProblems(model, root), ...await buildContextProblems(root), ...await buildSecretProblems(config, root)];
-    if (problems.length) throw new ConfigError(problems);
     for (const warning of await productionWarnings(config, root)) console.warn(`ship: ${warning}`);
+    if (problems.length) throw new ConfigError(problems);
     console.log("Configuration, project files and development/production models are valid."); return;
   }
   if (command === "build") {
@@ -221,6 +244,10 @@ async function main(argv: string[]): Promise<void> {
     const opts = options(args, { volumes: { type: "boolean" } });
     await stopSync(root, run);
     await run([...prefix, "down", ...(opts.volumes ? ["--volumes"] : [])], root); return;
+  }
+  if (command === "ps") {
+    await run([...prefix, "ps", "--all", ...args], root);
+    return;
   }
   const exec = [...prefix, "exec", ...(!process.stdin.isTTY || !process.stdout.isTTY ? ["-T"] : [])];
   const applicationCommand = (target: string, argv: readonly string[]) => [...exec, target,
