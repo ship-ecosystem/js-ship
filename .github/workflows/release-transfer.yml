@@ -14,6 +14,7 @@ on:
       - 'package*.json'
       - '.github/workflows/release-transfer.yml'
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
@@ -52,8 +53,7 @@ jobs:
         with:
           name: ship-release-${{ matrix.fixture }}
           path: ${{ runner.temp }}/ship-release/
-          # The fixture .env contains only a generated test nonce, no credentials.
-          include-hidden-files: true
+          include-hidden-files: false
           retention-days: 1
           compression-level: 1
 

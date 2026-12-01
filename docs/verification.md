@@ -11,7 +11,7 @@ isolated Compose projects, temporary directories, and ephemeral ports.
 | `npm run test:package` | Installation and operation of the packed npm artifact in a clean consumer |
 | `npm run test:docker` | Real development stacks, framework builds, services, and portable releases |
 | `npm run test:browser` | Chromium hot updates for Vite apps and navigation for Next.js static exports |
-| `npm run test:transfer` | Booting the exported release without its application source directory |
+| `npm run test:transfer` | Booting a Node release with PostgreSQL, a deploy command, and an HTTP worker without its application source directory. Pass `-- static` for the static fixture |
 
 Install Playwright Chromium before running the browser suite:
 
@@ -32,5 +32,7 @@ node --test test/docker/workflow.test.mjs
 
 The fixtures under `test/docker/` and `test/browser/` define the tested versions
 and configurations. See [frameworks](frameworks.md) and [workspaces](workspaces.md)
-for supported deployment modes. For a release candidate, run the quality, Docker,
-and release-transfer workflows on the candidate commit.
+for supported deployment modes. The Docker workflow checks data retention across a
+layout migration, isolated SSR workspaces, Bun, background jobs, and browser providers.
+The npm publish workflow requires both the packed npm artifact and Node and static
+application releases that pass the shared checker and start on fresh Docker runners.

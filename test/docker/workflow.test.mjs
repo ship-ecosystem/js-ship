@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -37,8 +37,16 @@ test('generic Node development, database shell and source-free production releas
   cfg = parseConfig(data, root);
   await writeFile(join(root, '.env.production'), `DB_PASSWORD=${randomBytes(24).toString('hex')}\n`);
   await ship(['config:test']);
+  await rm(join(root, 'ship'));
+  await rename(join(root, 'docker/ship'), join(root, 'ship'));
+  const oldDockerfile = join(root, 'ship/Dockerfile');
+  await writeFile(oldDockerfile, (await readFile(oldDockerfile, 'utf8')).replaceAll('docker/ship/', 'ship/'));
   await ship(['up']);
-  await ship(['exec', 'postgres', 'psql', '-U', 'ship', '-d', 'ship', '-c', 'select 1']);
+  await ship(['exec', 'postgres', 'psql', '-U', 'ship', '-d', 'ship', '-c', "create table migration_probe (message text); insert into migration_probe values ('preserved');"]);
+  await ship(['init', '--no-interaction']);
+  await ship(['up']);
+  const migrated = await run([process.execPath, cli, 'exec', 'postgres', 'psql', '-U', 'ship', '-d', 'ship', '-Atc', 'select message from migration_probe'], root, { capture: true });
+  assert.equal(migrated.trim(), 'preserved');
   await ship(['npm', '--version']);
   await ship(['down']);
   await ship(['release', '--tag', 'smoke']);

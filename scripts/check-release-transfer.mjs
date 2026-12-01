@@ -30,6 +30,7 @@ async function create(output, fixture = 'node') {
       await writeFile(join(root, 'ship.json'), JSON.stringify({ name, framework: 'react', publishPorts: true }));
       const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
       manifest.scripts = { dev: 'vite', build: 'vite build' };
+      manifest.dependencies = { react: '19.3.1' };
       manifest.devDependencies = { vite: '8.3.8' };
       await writeFile(join(root, 'package.json'), JSON.stringify(manifest));
       await writeFile(join(root, 'index.html'), `<!doctype html><title>Ship transfer</title><p>${probe}</p>\n`);
@@ -53,7 +54,7 @@ else {
   const parent = await mkdtemp(join(tmpdir(), 'ship-transfer-local-'));
   try {
     const output = join(parent, 'release');
-    await create(output);
+    await create(output, process.argv[3]);
     await run([process.execPath, join(output, 'verify-release-artifact.mjs')], output);
   } finally { await rm(parent, { recursive: true, force: true }); }
 }
