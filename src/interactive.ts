@@ -250,8 +250,8 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const { config } = await planInitProject(root, options, registry);
   const rows = setupRows(config, registry);
   if (config.portPublishing) {
-    rows.push(["Development host ports", config.portPublishing.development.join(", ")]);
-    rows.push(["Production host ports", config.portPublishing.production.join(", ")]);
+    rows.push(["Development host ports", config.portPublishing.development.join(", ") || "None"]);
+    rows.push(["Production host ports", config.portPublishing.production.join(", ") || "None"]);
   }
   review("Review setup", ["Setting", "Selection"], rows);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);

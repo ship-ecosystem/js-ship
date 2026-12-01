@@ -9,7 +9,8 @@ with arrow-key selections, service category checkboxes and inline validation.
 The keyboard guide is centered along the bottom of the screen. Ctrl+U goes back
 one question, and changing a choice recomputes later branches. Plain terminals
 use numbered choices, with `:back` available when the terminal cannot report
-Ctrl+U. Empty optional fields and selections are shown blank. Ship discovers
+Ctrl+U. Choice lists show **None** where available, and empty optional text
+fields stay blank. Ship discovers
 workspace packages before framework detection and shows defaults from existing
 configuration and manifests.
 

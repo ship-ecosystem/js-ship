@@ -42,11 +42,11 @@ export function setupRows(config: ShipConfig, registry: ExtensionRegistry): [str
     ["Application runtime", `${runtimeLabels[config.javascriptRuntime]}${config.javascriptRuntime === "node" ? ` ${config.node}` : ""}`],
     ["Package manager", `${config.packageManager}@${config.packageManagerVersion}`],
     ["Services", Object.entries(config.services).map(([group, key]) =>
-      `${serviceGroupLabel(group)} · ${registry.services.get(key)?.label ?? key}`).join(", ")],
+      `${serviceGroupLabel(group)} · ${registry.services.get(key)?.label ?? key}`).join(", ") || "None"],
     ["Named instances", config.additionalServices.map(({ name, service }) =>
-      `${name} (${registry.services.get(service)?.label ?? service})`).join(", ")],
-    ["Production processes", Object.keys(config.processes).join(", ")],
-    ["External networks", (Array.isArray(networks) ? networks.join(", ") : networks) ?? ""],
+      `${name} (${registry.services.get(service)?.label ?? service})`).join(", ") || "None"],
+    ["Production processes", Object.keys(config.processes).join(", ") || "None"],
+    ["External networks", (Array.isArray(networks) ? networks.join(", ") : networks) || "None"],
     ...(renamed.length ? [["Compose service names", renamed.join(", ")] as [string, string]] : []),
   ];
 }
@@ -69,7 +69,7 @@ export function printInitSummary({ config, registry, updates, development, produ
     const isDevelopment = environment === "development";
     const label = isDevelopment ? "Development" : "Production";
     const ports = availablePorts(isDevelopment ? development : production, environment, config.serviceNames, true);
-    return ports.size ? [...ports].map(([target, port]) => [label, target, port.variable]) : [[label, "", ""]];
+    return ports.size ? [...ports].map(([target, port]) => [label, target, port.variable]) : [[label, "None", "—"]];
   }));
   for (const { file, settings } of updates) {
     if (settings.length) table(basename(file), ["Key", "Value", "Used for", "Status"],

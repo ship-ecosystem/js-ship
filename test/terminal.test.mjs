@@ -67,20 +67,25 @@ test('Ctrl+U goes back without a menu option and Ctrl+C cancels without project 
 });
 
 test('init renders a review and a persistent, redacted summary in rich and plain terminals', skipPty, async t => {
- const args = ['--name', 'ship-terminal', '--database', 'postgres', '--cache', 'none', '--node', '24',
+ const args = ['--name', 'ship-terminal', '--database', 'postgres', '--node', '24',
   '--package-manager', 'npm', '--package-manager-version', '12.2.2', '--runtime', 'node', '--deployment', 'node',
   '--publish-development', 'app:3000', '--publish-production', 'none'];
  for (const { noColor, width } of [{ noColor: false, width: 100 }, { noColor: false, width: 44 }, { noColor: true, width: 44 }]) {
   const root = await mkdtemp(join(tmpdir(), 'ship-terminal-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(resolve('examples/node'), root, { recursive: true });
-  await writeFile(join(root, 'ship.json'), JSON.stringify({ externalNetwork: 'previous-network' }));
+  if (width === 44) await writeFile(join(root, 'ship.json'), JSON.stringify({ externalNetwork: 'previous-network' }));
   await writeFile(join(root, '.env'), 'DB_HOST=old-db\nDB_PASSWORD=private-development-value\nCUSTOM_URL=https://user:private-url-value@example.test/\n');
   await writeFile(join(root, '.env.production'), 'CYPRESS_BASE_URL=https://private-removed-value.example.test/\n');
-  const prompts = ['Framework', 'Service categories', 'Add a named service instance?', 'External networks',
-   'Add a custom production process?', 'Compose service name for app', 'Compose service name for postgres'];
   const result = await probe(root, { args, width, noColor, answers: [
-   ...prompts.map(label => [label, label === 'External networks' ? '\x01\x0b\r' : '\r']),
+   ['Framework', '\r'],
+   ['Service categories', noColor ? '1\r' : ' \r'],
+   ['Cache provider', noColor ? 'None\r' : '\x1b[A\r'],
+   ['Add a named service instance?', '\r'],
+   ['External networks', width === 44 ? '\x01\x0b\r' : '\r'],
+   ['Add a custom production process?', '\r'],
+   ['Compose service name for app', '\r'],
+   ['Compose service name for postgres', '\r'],
    ['Write ship.json and generated files?', noColor ? 'yes\r' : '\x1b[A\r'],
   ] });
   assert.equal(result.exit, 0, stripVTControlCharacters(result.output));
@@ -90,8 +95,11 @@ test('init renders a review and a persistent, redacted summary in rich and plain
   const output = stripVTControlCharacters(result.output);
   assert.match(output, /Generic Node\.js application/);
   assert.match(output, /Review setup/);
-  assert.doesNotMatch(output, /\bNone\b|← Back/);
-  assert.equal(JSON.parse(await readFile(join(root, 'ship.json'), 'utf8')).externalNetwork, undefined);
+  assert.match(output, /Cache provider[\s\S]*\bNone\b[\s\S]*Add a named service instance/);
+  assert.doesNotMatch(output, /← Back|External networks \(comma-separated\)[^\r\n]*\bnone\b/i);
+  const config = JSON.parse(await readFile(join(root, 'ship.json'), 'utf8'));
+  assert.equal(config.externalNetwork, undefined);
+  assert.deepEqual(config.services, { database: 'postgres' });
   assert.doesNotMatch(output, /private-(development|url|removed)-value/);
   const summary = noColor ? result.output : result.output.slice(screenEnd);
   if (!noColor) {
@@ -104,7 +112,7 @@ test('init renders a review and a persistent, redacted summary in rich and plain
    assert.match(summary, /\x1b\[1m\x1b\[91mCYPRESS_BASE_URL/);
    assert.match(summary, /\x1b\[1m\x1b\[91mRemoved/);
   }
-  for (const text of ['Project setup', 'Published ports', 'APP_PORT', '3000', '******', 'Updated', 'Removed',
+  for (const text of ['Project setup', 'Published ports', 'None', 'APP_PORT', '3000', '******', 'Updated', 'Removed',
    'Suggested application dependencies', 'Initialized ship.json', 'Next steps', 'CHANGE_ME']) assert.ok(summary.includes(text), text);
  }
 });

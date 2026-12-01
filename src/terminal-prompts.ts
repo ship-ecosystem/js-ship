@@ -9,7 +9,7 @@ export interface TerminalPrompter { ask: AskInit; inform(message: string): void;
 export const richTerminal = (): boolean => !!process.stdin.isTTY && useColor();
 const initTitle = "Ship · Initialize project";
 function choiceLabel(question: Parameters<AskInit>[0], value: string): string {
-  if (value === "none") return "";
+  if (value === "none") return "None";
   const labels = question.choiceLabels;
   if (labels && Object.hasOwn(labels, value)) return terminalText(labels[value]!);
   return value === "yes" ? "Yes" : value === "no" ? "No" : terminalText(value);
@@ -100,7 +100,8 @@ function plainPrompter(title: string, wizard: boolean, cancelled: string): Termi
       if (question.hint) detail(question.hint);
       if (question.choices?.length) process.stdout.write(question.choices.map((choice, i) =>
         `  ${i + 1}. ${choiceLabel(question, choice)}${choice === question.defaultValue ? " (default)" : ""}`).join("\n") + "\n");
-      const defaultValue = question.defaultValue === "none" ? "" : terminalText(question.defaultValue);
+      const defaultValue = question.choices && question.defaultValue === "none" ? "None"
+        : question.defaultValue === question.emptyValue ? "" : terminalText(question.defaultValue);
       const initial = keyNavigation && question.emptyValue !== undefined ? defaultValue : "";
       const instructions = question.multiple ? " (comma-separated numbers, - to clear)" :
         question.emptyValue && defaultValue && !initial ? " (- to clear)" : "";
@@ -114,6 +115,7 @@ function plainPrompter(title: string, wizard: boolean, cancelled: string): Termi
       const value = line.value.trim();
       if (value === "-" && (question.multiple || question.emptyValue)) return question.emptyValue ?? "none";
       if (!value && keyNavigation && question.emptyValue !== undefined) return question.emptyValue;
+      if (value.toLowerCase() === "none" && (question.multiple || question.choices?.includes("none"))) return "none";
       if (!question.choices || !value || value === BACK || value === "none") return value;
       return value.split(",").map(part => /^\d+$/.test(part.trim()) ? question.choices![Number(part.trim()) - 1] ?? part.trim() : part.trim()).join(",");
     },
