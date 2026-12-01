@@ -50,3 +50,22 @@ export async function writeEnvironmentExamples(root: string, development: Compos
   await appendEnvironment(resolve(root, ".env.example"), defaults);
   await appendEnvironment(resolve(root, ".env.production.example"), Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, required.has(key) ? "CHANGE_ME" : value])));
 }
+
+/** Update only the last assignment for settings explicitly chosen in the port wizard. */
+export async function updateHostPorts(path: string, values: Record<string, string>, privateFile = false): Promise<void> {
+  if (!Object.keys(values).length) return;
+  await appendEnvironment(path, values, privateFile);
+  const current = await readFile(path, "utf8");
+  const parsed = parseEnv(current);
+  let updated = current;
+  for (const [key, value] of Object.entries(values)) {
+    if (parsed[key] === value) continue;
+    const matches = [...updated.matchAll(new RegExp(`^([\\uFEFF \\t]*(?:export[ \\t]+)?${key}[ \\t]*=[ \\t]*)([^\\r\\n]*)`, "gm"))];
+    const last = matches.at(-1);
+    if (last) {
+      const comment = /[ \t]+#.*$/.exec(last[2]!)?.[0] ?? "";
+      updated = updated.slice(0, last.index) + last[1] + JSON.stringify(value) + comment + updated.slice(last.index + last[0].length);
+    }
+  }
+  if (updated !== current) await writeFile(path, updated);
+}

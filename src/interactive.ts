@@ -13,6 +13,9 @@ import { NAME, NETWORK_NAME, RESERVED } from "./config-rules.js";
 import { scriptProcessSuggestions } from "./adapter-capabilities.js";
 import { runWizard } from "./wizard.js";
 import { ConfigError, ProcessError } from "./errors.js";
+import { buildProjectCompose } from "./compose.js";
+import { availablePorts, localPortAvailable, portNumber } from "./ports.js";
+import { parseEnv } from "./production.js";
 
 export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; multiple?: boolean; validate?: (value: string) => boolean }
 export type AskInit = (question: InitQuestion) => Promise<string>;
@@ -173,9 +176,60 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
       undefined, value => parseServiceNames(value, defaults, processes, current) !== undefined);
     options.serviceNames = parseServiceNames(answer, defaults, processes, current)!;
   }
+  if (options.portPublishing === undefined) {
+    const selections = { development: [] as string[], production: [] as string[] };
+    const { config } = await planInitProject(root, { ...options, portPublishing: selections }, registry);
+    const original = parseConfig(raw, root);
+    const hostPorts = { development: {} as Record<string, string>, production: {} as Record<string, string> };
+    for (const environment of ["development", "production"] as const) {
+      const model = await buildProjectCompose(config, root, environment, "local", registry, true);
+      const candidates = availablePorts(model, environment, config.serviceNames);
+      const previous = original.portPublishing?.[environment].map(id => {
+        const separator = id.indexOf(":");
+        const name = id.slice(0, separator);
+        const source = Object.entries(original.serviceNames).find(([, renamed]) => renamed === name)?.[0] ?? name;
+        return (config.serviceNames[source] ?? source) + id.slice(separator);
+      }) ?? (environment === "development" || config.publishPorts ? [...availablePorts(model, environment, config.serviceNames, true).keys()] : []);
+      const selected = (await ask({ key: `ports-${environment}`, label: `Host ports for ${environment}`,
+        defaultValue: previous.filter(id => candidates.has(id)).join(",") || "none", choices: [...candidates.keys()], multiple: true })).trim();
+      const ids = !selected || selected === "none" ? [] : selected.split(",").map(id => id.trim());
+      selections[environment] = ids;
+      const path = resolve(root, environment === "development" ? ".env" : ".env.production");
+      const saved = parseEnv(await exists(path) ? await readFile(path, "utf8") : "");
+      const reserved = new Set<string>();
+      for (const id of ids) {
+        const port = candidates.get(id);
+        if (!port) throw new ConfigError([`Unknown ${environment} published port ${id}.`]);
+        if (Object.hasOwn(hostPorts[environment], port.variable)) throw new ConfigError([`Multiple ${environment} ports use ${port.variable}.`]);
+        const existing = saved[port.variable];
+        const existingNumber = portNumber(existing?.split(":").at(-1));
+        const isAvailable = async (number: number): Promise<boolean> => !reserved.has(`${port.protocol}:${number}`) &&
+          (environment === "production" || (number === existingNumber && previous.includes(id)) || await localPortAvailable(number, port.protocol));
+        let suggested = existingNumber ?? port.defaultPort;
+        while (!await isAvailable(suggested)) {
+          suggested = suggested % 65535 + 1;
+          if (suggested === (existingNumber ?? port.defaultPort)) throw new ConfigError([`No ${port.protocol.toUpperCase()} host ports available for ${id}.`]);
+        }
+        for (let attempt = 0; ; attempt++) {
+          const fallback = suggested === existingNumber && existing ? existing : String(suggested);
+          const answer = await choose(`host-port-${environment}-${id}${attempt ? `-retry-${attempt}` : ""}`, `Host port for ${id} (${port.variable})`, fallback,
+            undefined, value => portNumber(value) !== undefined || (value === existing && existingNumber !== undefined));
+          const number = portNumber(answer.split(":").at(-1))!;
+          if (!await isAvailable(number)) { inform(`Port ${number}/${port.protocol} is already in use.`); continue; }
+          reserved.add(`${port.protocol}:${number}`);
+          hostPorts[environment][port.variable] = answer;
+          break;
+        }
+      }
+    }
+    options.portPublishing = selections;
+    options.hostPorts = hostPorts;
+  }
   const { config } = await planInitProject(root, options, registry);
   inform(`Plan: name ${config.name}; Node ${config.node}; ${Object.entries(config.services).map(([g, s]) => `${g}=${s}`).join(", ")}; instances ${config.additionalServices.map(s => s.name).join(", ") || "none"}; processes ${Object.keys(config.processes).join(", ") || "none"}; networks ${JSON.stringify(config.externalNetwork)}; ${config.framework}/${config.deployment}; ${config.packageManager}@${config.packageManagerVersion}; app ${config.workspace?.app ?? "."}; database ${config.services.database ?? "none"}; cache ${config.services.cache ?? "none"}.`);
   if (Object.keys(config.serviceNames).length) inform(`Compose service names: ${Object.entries(config.serviceNames).map(([key, name]) => `${key}=${name}`).join(", ")}.`);
+  if (config.portPublishing) for (const [environment, ids] of Object.entries(config.portPublishing))
+    inform(`${environment} host ports: ${ids.join(", ") || "none"}.`);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
   const changes: string[] = ["ship.json", ".dockerignore", ".gitignore", ".env / environment examples (missing keys only)"];
   for (const [name, content] of Object.entries(templates)) {

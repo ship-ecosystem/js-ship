@@ -1,4 +1,4 @@
-import { NAME, INSTANCE, RELATIVE_PATH, SCRIPT_NAME, BASE_PATH, NETWORK_NAME, ENV_NAME, PUBLIC_PREFIX, RESERVED } from "./config-rules.js";
+import { NAME, INSTANCE, RELATIVE_PATH, SCRIPT_NAME, BASE_PATH, NETWORK_NAME, ENV_NAME, PUBLIC_PREFIX, RESERVED, PUBLISHED_PORT } from "./config-rules.js";
 import { EXACT_VERSION, DEFAULT_NPM_VERSION } from "./versions.js";
 import { NODE_MINIMUMS } from "./images.js";
 import type { ExtensionRegistry } from "./contracts.js";
@@ -54,6 +54,8 @@ export function createConfigSchema(registry?: ExtensionRegistry): Record<string,
     hostUser: { type: "boolean", default: true, description: "Use the host UID/GID for development files on Linux." },
     siloImage: { enum: ["standard", "distroless"], default: "standard" },
     publishPorts: { type: "boolean", default: false, description: "Publish production app ports. Development ports bind to loopback." },
+    portPublishing: { ...closed({ development: ref("publishedPorts"), production: ref("publishedPorts") }), required: ["development", "production"],
+      description: "Select generated service:port mappings by environment. Takes precedence over publishPorts." },
     processes: { type: "object", propertyNames: { ...named, not: { enum: [...RESERVED] } }, additionalProperties: ref("process"), default: {}, description: "Production processes sharing the Node app image, with optional health and HTTP metadata." },
     deployCommands: { type: "array", items: ref("command"), default: [], description: "Commands run by the exported deployment script." },
     build: { ...closed({
@@ -70,6 +72,7 @@ export function createConfigSchema(registry?: ExtensionRegistry): Record<string,
     } },
   }],
   definitions: {
+    publishedPorts: { type: "array", uniqueItems: true, items: { type: "string", pattern: PUBLISHED_PORT.source } },
     process: { anyOf: [ref("command"), { ...closed({ command: ref("command"), healthcheck: { type: "string", minLength: 1, pattern: "^(?=[\\s\\S]*\\S)[^\\u0000]*$" }, http: { ...closed({ port: { type: "integer", minimum: 1, maximum: 65535 }, role: { type: "string", minLength: 1 }, health: nullable({ type: "string", pattern: "^/[^\\r\\n\\u0000]*$" }), urlSetting: nullable({ type: "string", pattern: "^[A-Za-z_][A-Za-z0-9_]*$" }) }), required: ["port", "role"] } }), required: ["command"] }] },
     relativePath: { type: "string", pattern: RELATIVE_PATH.source, description: "Relative path without traversal, spaces or shell/config syntax." },
     script: { type: "string", pattern: SCRIPT_NAME.source },

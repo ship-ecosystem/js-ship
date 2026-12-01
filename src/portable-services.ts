@@ -4,6 +4,11 @@ import { portableServiceData } from "./portable-service-data.js";
 import type { ComposeService, ServiceContext, ServiceDefinition } from "./contracts.js";
 import { ConfigError } from "./errors.js";
 
+const servicePorts: Record<string, number[]> = {
+  mysql: [3306], mariadb: [3306], sqlserver: [1433], valkey: [6379], memcached: [11211],
+  mailpit: [1025], rabbitmq: [5672], playwright: [3000],
+};
+
 /** PHP and JS share these server-side protocols; no language library is installed. */
 function portable(key: string): ServiceDefinition {
   const data = portableServiceData[key]!;
@@ -63,7 +68,9 @@ function portable(key: string): ServiceDefinition {
       }
       // Development dashboards bind loopback. Production uses external HTTP routing
       // unless the project explicitly opts into publishing ports.
-      if (c.environment === "production" && !c.config?.publishPorts) delete result.ports;
+      if (c.environment === "production" && !c.config?.publishPorts && !c.config?.portPublishing) delete result.ports;
+      const expose = [...(servicePorts[key] ?? []), ...http.map(endpoint => endpoint.port)];
+      if (expose.length) result.expose = [...new Set(expose)];
       result.restart ??= "unless-stopped";
       return result;
     },
@@ -103,7 +110,7 @@ function publicUrlSetting(c: ServiceContext): string {
 function appUrl(c: ServiceContext): string { return `http://${c.config?.serviceNames.app ?? "app"}:${c.config?.port ?? 3000}`; }
 const selenium: ServiceDefinition = {
   key: "selenium", label: "Selenium WebDriver (Chromium)", group: "testing", developmentOnly: true,
-  compose: () => ({ image: SERVICE_IMAGES.selenium, shm_size: "2gb", init: true,
+  compose: () => ({ expose: [4444], image: SERVICE_IMAGES.selenium, shm_size: "2gb", init: true,
     healthcheck: { test: ["CMD-SHELL", "/opt/bin/check-grid.sh --host 0.0.0.0 --port 4444"], interval: "5s", timeout: "10s", retries: 20, start_period: "20s" } }),
   appEnvironment: c => c.environment === "development" ? { SELENIUM_REMOTE_URL: `http://${c.serviceName}:4444/wd/hub`, WEBDRIVER_BASE_URL: appUrl(c) } : {},
 };
@@ -113,7 +120,7 @@ const bullBoard: ServiceDefinition = {
     const cache = c.config?.services.cache;
     if (!cache || !["redis", "valkey"].includes(cache)) throw new ConfigError(["Bull Board needs a Redis or Valkey cache. Configure services.cache first."]);
     const host = c.config?.serviceNames[cache] ?? cache;
-    return { image: SERVICE_IMAGES.bullboard, command: ["--redis", `redis://${host}:6379`], environment: {
+    return { expose: [3000], image: SERVICE_IMAGES.bullboard, command: ["--redis", `redis://${host}:6379`], environment: {
       BULL_BOARD_HOST: "0.0.0.0", BULL_BOARD_READ_ONLY: c.setting("BULL_BOARD_READ_ONLY", c.environment === "production" ? "true" : "false"), BULL_BOARD_PREFIX: c.setting("BULL_BOARD_PREFIX", "bull"), BULL_BOARD_BASE_PATH: c.setting("BULL_BOARD_BASE_PATH", "/"), BULL_BOARD_USER: c.setting("BULL_BOARD_USER", "ship"), BULL_BOARD_PASSWORD: c.credential("BULL_BOARD_PASSWORD", "shipsecret"),
     }, ...(c.environment === "development" ? { ports: [`127.0.0.1:${c.setting("BULL_BOARD_PORT", "3001")}:3000`] } : {}), restart: "unless-stopped", depends_on: { [host]: { condition: "service_healthy" } } };
   },

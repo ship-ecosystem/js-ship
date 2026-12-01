@@ -34,6 +34,7 @@ Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
        [--additional-service GROUP=PROVIDER:NAME ...] [--remove-instance NAME ...]
        [--process NAME=COMMAND ...] [--process-definition NAME=JSON ...]
        [--network NAME ... | --no-network]
+       [--publish-development SERVICE:PORT ... | none] [--publish-production SERVICE:PORT ... | none]
        [--deploy-command COMMAND ...] [--silo-image standard|distroless] [--no-host-user]
   package-manager TOOL[@VERSION] [--yes] [--force]  Switch/update in the running app
   test [-- ARGUMENTS...]     Run the selected browser test tool (after ship up)
@@ -89,7 +90,7 @@ async function main(argv: string[]): Promise<void> {
     const opts = options(args, { database: { type: "string" }, cache: { type: "string" }, framework: { type: "string" },
       "package-manager": { type: "string" }, "package-manager-version": { type: "string" }, deployment: { type: "string" },
       "angular-project": { type: "string" }, "mongodb-mode": { type: "string" }, workspace: { type: "string" }, name: { type: "string" }, node: { type: "string" }, "silo-image": { type: "string" }, "no-host-user": { type: "boolean" },
-      service: { type: "string", multiple: true }, "additional-service": { type: "string", multiple: true }, "remove-instance": { type: "string", multiple: true }, "process-definition": { type: "string", multiple: true }, "no-network": { type: "boolean" }, process: { type: "string", multiple: true }, network: { type: "string", multiple: true }, "deploy-command": { type: "string", multiple: true }, force: { type: "boolean" }, "no-interaction": { type: "boolean" } });
+      service: { type: "string", multiple: true }, "additional-service": { type: "string", multiple: true }, "remove-instance": { type: "string", multiple: true }, "process-definition": { type: "string", multiple: true }, "no-network": { type: "boolean" }, process: { type: "string", multiple: true }, network: { type: "string", multiple: true }, "deploy-command": { type: "string", multiple: true }, "publish-development": { type: "string", multiple: true }, "publish-production": { type: "string", multiple: true }, force: { type: "boolean" }, "no-interaction": { type: "boolean" } });
     let initOptions: InitOptions = { ...(typeof opts.database === "string" ? { database: opts.database } : {}),
       ...(typeof opts.cache === "string" ? { cache: opts.cache } : {}), ...(typeof opts.framework === "string" ? { framework: opts.framework } : {}),
       ...(typeof opts["package-manager"] === "string" ? { packageManager: opts["package-manager"] } : {}),
@@ -107,6 +108,16 @@ async function main(argv: string[]): Promise<void> {
     }));
     if (opts.service) initOptions.services = { ...parseConfig(await exists(resolve(root, "ship.json")) ? await readJson(resolve(root, "ship.json")) : {}, root).services, ...pairs(opts.service, "--service") };
     const current = parseConfig(await exists(resolve(root, "ship.json")) ? await readJson(resolve(root, "ship.json")) : {}, root);
+    const developmentPorts = opts["publish-development"];
+    const productionPorts = opts["publish-production"];
+    if (Array.isArray(developmentPorts) || Array.isArray(productionPorts)) {
+      if (!current.portPublishing && (!Array.isArray(developmentPorts) || !Array.isArray(productionPorts))) {
+        throw new ConfigError(["Specify both --publish-development and --publish-production when first configuring explicit ports. Use none for an empty list."]);
+      }
+      const ports = (specified: unknown, defaults: string[] = []) =>
+        Array.isArray(specified) ? (specified.length === 1 && specified[0] === "none" ? [] : specified) : defaults;
+      initOptions.portPublishing = { development: ports(developmentPorts, current.portPublishing?.development), production: ports(productionPorts, current.portPublishing?.production) };
+    }
     if (opts.process) initOptions.processes = { ...current.processes, ...pairs(opts.process, "--process") };
     if (opts["process-definition"]) {
       const definitions = pairs(opts["process-definition"], "--process-definition");
@@ -182,8 +193,9 @@ async function main(argv: string[]): Promise<void> {
     await buildImages([...prefix, "--progress", "plain", "build"], root, run, `Building development images for ${config.name}…`, verbose);
     await startBuiltStack(prefix, root, startup => run([...startup, "up", "--no-build", "-d", "--wait", "--wait-timeout", "180"], root));
     if (mutagenEnabled()) await startSync(prefix, root, app, run);
-    const port = await waitForStack(prefix, root, app, config.port, run);
-    console.log(`Ready: http://127.0.0.1:${port}`); return;
+    const requirePort = config.portPublishing?.development.includes(`${app}:${config.port}`) ?? true;
+    const port = await waitForStack(prefix, root, app, config.port, run, 180_000, requirePort);
+    console.log(port === null ? `Ready: ${app} on the Docker network (port ${config.port})` : `Ready: http://127.0.0.1:${port}`); return;
   }
   if (command === "down") {
     const opts = options(args, { volumes: { type: "boolean" } });

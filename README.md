@@ -365,6 +365,23 @@ Use distinct stable `name` values and available `APP_PORT` values in each projec
 isolate networks/volumes; named instances have their own resource and variable
 prefixes. Prefer loopback development ports and external proxy routing in production.
 
+Init can select host port mappings independently for development and production.
+Use the generated Compose name and container port, such as `app:3000` or
+`postgres:5432`. An empty list publishes nothing. Development binds to
+loopback. Existing projects without `portPublishing` keep their `publishPorts`
+behavior. New projects leave production ports unpublished unless selected.
+
+```sh
+ship init --no-interaction --database postgres \
+  --publish-development app:3000 --publish-development postgres:5432 \
+  --publish-production none
+```
+
+Set host ports in the corresponding environment file. For this example use
+`APP_PORT` and `POSTGRES_HOST_PORT_5432` in `.env`. A static production site
+uses `app:8080` for its container port. Append `/udp` or `/sctp` for mappings
+with those protocols.
+
 ## Customizing and extending Ship
 
 `ship up` uses the first existing `docker-compose.override.yml` or

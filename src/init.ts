@@ -10,11 +10,12 @@ import { DEFAULT_NPM_VERSION, detectPackageManager, EXACT_VERSION, manifestManag
 import { renderTemplates, templateProblems } from "./templates.js";
 import { angularSettings } from "./angular.js";
 import { applicationRoot, containedDirectory, resolveWorkspace } from "./workspaces.js";
-import { writeEnvironmentExamples } from "./environment.js";
+import { writeEnvironmentExamples, updateHostPorts } from "./environment.js";
 import { BUILD_EXCLUSIONS } from "./build-environment.js";
 import { defaultDeployment } from "./framework-profiles.js";
 
 export interface InitOptions { force?: boolean; database?: string; cache?: string; framework?: string; packageManager?: string; packageManagerVersion?: string; deployment?: string; angularProject?: string; mongodbMode?: string; workspace?: string; name?: string; node?: string; siloImage?: string; hostUser?: boolean; publishPorts?: boolean;
+  portPublishing?: NonNullable<ShipConfig["portPublishing"]>; hostPorts?: Record<"development" | "production", Record<string, string>>;
   services?: Record<string, string>; additionalServices?: AdditionalService[]; processes?: Record<string, ProcessConfig>; externalNetwork?: string | string[] | null; serviceNames?: Record<string, string>; deployCommands?: Command[] }
 export async function projectProblems(config: ShipConfig, root: string, registry?: ExtensionRegistry): Promise<string[]> {
   registry ??= await loadExtensions(root, config.extensions);
@@ -84,7 +85,7 @@ export async function planInitProject(root: string, options: InitOptions = {}, r
     ...(options.mongodbMode ? { mongodbMode: options.mongodbMode } : {}),
     packageManager: managerName ?? detected!.name, packageManagerVersion: managerVersion ?? detected?.version,
     scripts: switching ? defaults.scripts : { ...defaults.scripts, ...((existing.scripts ?? {}) as object) } };
-  for (const key of ["name", "node", "siloImage", "hostUser", "publishPorts", "additionalServices", "processes", "externalNetwork", "serviceNames", "deployCommands"] as const) {
+  for (const key of ["name", "node", "siloImage", "hostUser", "publishPorts", "portPublishing", "additionalServices", "processes", "externalNetwork", "serviceNames", "deployCommands"] as const) {
     if (options[key] !== undefined) Object.assign(data, { [key]: options[key] });
   }
   const config = parseConfig(data, root);
@@ -119,5 +120,11 @@ export async function initProject(root: string, options: InitOptions = {}, regis
   }
   await appendRules(resolve(root, ".gitignore"), [".ship-secrets/", ".npmrc", "node_modules/", ".env", ".env.*", "!.env.example", "!.env.production.example", "dist/ship/", "ship/.gatsby-static.json", "ship/docker-compose.generated.yml", "ship/docker-compose.production.yml"]);
   await writeEnvironmentExamples(root, await buildProjectCompose(config, root, "development", "local", selectedRegistry), await buildProjectCompose(config, root, "production", "local", selectedRegistry), requiredEnv);
+  if (options.hostPorts) {
+    await updateHostPorts(resolve(root, ".env"), options.hostPorts.development, true);
+    await updateHostPorts(resolve(root, ".env.example"), options.hostPorts.development);
+    await updateHostPorts(resolve(root, ".env.production"), options.hostPorts.production, true);
+    await updateHostPorts(resolve(root, ".env.production.example"), options.hostPorts.production);
+  }
   return config;
 }

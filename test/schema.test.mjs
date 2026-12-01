@@ -16,7 +16,8 @@ const assertValid = value => assert.equal(validate(value), true, JSON.stringify(
 
 test('shipped schema is current, compiles strictly and covers every normalized configuration field', async () => {
   assert.deepEqual(JSON.parse(await readFile(resolve('schema/ship.schema.json'), 'utf8')), shipConfigSchema);
-  assert.deepEqual(Object.keys(shipConfigSchema.properties).filter(key => key !== '$schema').sort(), Object.keys(parseConfig({}, '/app')).sort());
+  assert.deepEqual(Object.keys(shipConfigSchema.properties).filter(key => key !== '$schema').sort(),
+    Object.keys(parseConfig({ portPublishing: { development: [], production: [] } }, '/app')).sort());
   assert.deepEqual(shipConfigSchema.properties.framework.enum, [...builtinAdapters.keys()]);
   for (const framework of builtinAdapters.keys()) {
     for (const packageManager of ['npm', 'pnpm', 'yarn']) {

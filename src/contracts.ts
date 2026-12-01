@@ -50,6 +50,7 @@ export interface ShipConfig {
   serviceNames: Record<string, string>;
   externalNetwork: string | string[] | null;
   publishPorts: boolean;
+  portPublishing?: Record<Environment, string[]>;
   hostUser: boolean;
   siloImage: "standard" | "distroless";
   processes: Record<string, ProcessConfig>;
