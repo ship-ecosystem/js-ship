@@ -43,6 +43,11 @@ function portable(key: string): ServiceDefinition {
     compose(c) {
       const source = c.environment === "production" ? Object.values(data.prod)[0] : template;
       const result = replace(source ?? template, c) as ComposeService;
+      if (key === "rabbitmq") {
+        // Apply Erlang application names after service-name substitution.
+        (result.environment as Record<string, string>).RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS =
+          "-rabbitmq_management_agent disable_metrics_collector true -rabbitmq_management disable_stats true enable_queue_totals true";
+      }
       if (key === "playwright") result.command = ["npx", "-y", `playwright@${SERVICE_IMAGES.playwright.match(/:v([0-9.]+)-/)![1]}`, "run-server", "--host", "0.0.0.0", "--port", "3000"];
       if (key === "garage") result.build = { context: resolve(c.projectRoot ?? ".", "ship/garage"), dockerfile: "Dockerfile", args: { GARAGE_RPC_PUBLIC_ADDR: `${c.serviceName}:3901` } };
       if (key === "seaweedfs") (result.healthcheck as Record<string, unknown>).test = ["CMD-SHELL",

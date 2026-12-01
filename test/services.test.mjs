@@ -47,6 +47,19 @@ test('Bull Board requires a Redis-compatible backend and follows service renames
  const model = buildCompose(parseConfig({ services: { cache: 'valkey', 'queue-dashboard': 'bull-board' }, serviceNames: { valkey: 'cache' } }, '/project'), '/project', 'production');
  assert.deepEqual(model.services['bull-board'].command, ['--redis', 'redis://cache:6379']);
 });
+test('RabbitMQ disables deprecated metrics and keeps queue totals in both environments', () => {
+ const config = parseConfig({
+  services: { broker: 'rabbitmq' },
+  additionalServices: [{ group: 'broker', service: 'rabbitmq', name: 'events' }],
+ }, '/project');
+ for (const environment of ['development', 'production']) {
+  const model = buildCompose(config, '/project', environment);
+  for (const name of ['rabbitmq', 'rabbitmq-events']) {
+   assert.equal(model.services[name].environment.RABBITMQ_SERVER_ADDITIONAL_ERL_ARGS,
+    '-rabbitmq_management_agent disable_metrics_collector true -rabbitmq_management disable_stats true enable_queue_totals true');
+  }
+ }
+});
 test('browser endpoints follow renamed app hosts and ports without frontend database credentials', () => {
  const config = parseConfig({ framework: 'react', services: { database: 'mysql', testing: 'playwright' }, serviceNames: { app: 'web' }, port: 5173 }, '/project');
  const dev = buildCompose(config, '/project', 'development');
