@@ -36,15 +36,15 @@ for (const framework of ['next', 'nuxt']) for (const manager of ['npm', 'pnpm', 
     const runtime = releaseModel(prod);
     assert.equal(runtime.services.app.build, undefined);
     assert.equal(runtime.services.app.volumes, undefined);
-    const spec = JSON.parse(await readFile(join(root, 'ship/output.json'), 'utf8'));
+    const spec = JSON.parse(await readFile(join(root, 'docker/ship/output.json'), 'utf8'));
     assert.equal(spec.workspaceApp, 'apps/web');
-    const dockerfile = await readFile(join(root, 'ship/Dockerfile'), 'utf8');
+    const dockerfile = await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8');
     assert.match(dockerfile, /COPY --from=builder --chown=node:node \/opt\/ship-runtime \/app/);
-    assert.match(dockerfile, /RUN node \/app\/ship\/prepare-output.mjs/);
+    assert.match(dockerfile, /RUN node \/app\/docker\/ship\/prepare-output.mjs/);
     assert.deepEqual(await templateProblems(cfg, root), []);
-    const marker = JSON.parse(await readFile(join(root, 'ship/.ship-template.json'), 'utf8'));
+    const marker = JSON.parse(await readFile(join(root, 'docker/ship/.ship-template.json'), 'utf8'));
     delete marker.isolatedWorkspace;
-    await put(root, 'ship/.ship-template.json', JSON.stringify(marker));
+    await put(root, 'docker/ship/.ship-template.json', JSON.stringify(marker));
     assert.match((await templateProblems(cfg, root)).join(), /different packaging settings/);
   });
 }

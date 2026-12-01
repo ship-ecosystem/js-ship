@@ -45,12 +45,12 @@ for (const manager of ['npm', 'pnpm', 'yarn']) {
     assert.equal(prod.services.app.volumes, undefined);
     assert.equal(prod.services.app.working_dir, '/app/apps/api');
     assert.doesNotMatch(JSON.stringify(releaseModel(prod)), /node_modules|\/tmp\/ship-workspaces/);
-    const dockerfile = await readFile(join(root, 'ship/Dockerfile'), 'utf8');
+    const dockerfile = await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8');
     assert.match(dockerfile, /FROM base AS dependencies\nCOPY \. \./);
     assert.match(dockerfile, /WORKDIR \/app\/apps\/api/);
     assert.match(dockerfile, /cd '\/app\/packages\/shared'/);
     assert.match(dockerfile, manager === 'yarn' ? /RUN cd \/app && 'yarn' 'workspaces' 'focus' '--all' '--production'/ : /RUN cd \/app && '(npm|pnpm)' 'prune'/);
-    assert.match(await readFile(join(root, 'ship/dev-entrypoint.sh'), 'utf8'), /cd '\/app\/apps\/api'/);
+    assert.match(await readFile(join(root, 'docker/ship/dev-entrypoint.sh'), 'utf8'), /cd '\/app\/apps\/api'/);
     assert.match(await readFile(join(root, '.dockerignore'), 'utf8'), /\*\*\/node_modules/);
     assert.deepEqual(await templateProblems(cfg, root), []);
     await mkdir(join(root, 'apps/new'), { recursive: true });

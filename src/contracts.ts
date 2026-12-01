@@ -115,7 +115,7 @@ export interface ShipExtension {
   readonly version: string;
   readonly adapters?: readonly FrameworkAdapter[];
   readonly services?: readonly ServiceDefinition[];
-  /** Text files published under ship/extensions/NAME/. */
+  /** Text files published under docker/ship/extensions/NAME/. */
   readonly templates?: Readonly<Record<string, string>>;
 }
 export interface ExtensionRegistry {

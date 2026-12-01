@@ -68,7 +68,7 @@ writeFileSync('built.json', JSON.stringify({ public: process.env.PUBLIC_URL, sec
       '--build-arg', 'SHIP_BUILD_SCRIPT=build', '--build-arg', `PUBLIC_URL=${publicValue}`,
       '--secret', `id=ship_npmrc,src=${join(root, '.ship-secrets/npmrc')}`,
       '--secret', `id=ship_build_CMS_TOKEN,src=${join(root, '.ship-secrets/CMS_TOKEN')}`,
-      '-f', 'ship/Dockerfile', '.'];
+      '-f', 'docker/ship/Dockerfile', '.'];
     await run(args, root);
     const archive = join(root, 'builder.tar');
     await run(['docker', 'save', '-o', archive, builder], root);

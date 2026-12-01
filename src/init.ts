@@ -13,6 +13,7 @@ import { applicationRoot, containedDirectory, resolveWorkspace } from "./workspa
 import { writeProjectEnvironment } from "./environment.js";
 import { BUILD_EXCLUSIONS } from "./build-environment.js";
 import { defaultDeployment } from "./framework-profiles.js";
+import { DOCKER_DIRECTORY, copyLegacyTemplates, publishLauncher, relocateDockerReferences } from "./layout.js";
 
 export interface InitOptions { force?: boolean; database?: string; cache?: string; framework?: string; packageManager?: string; packageManagerVersion?: string; deployment?: string; angularProject?: string; mongodbMode?: string; workspace?: string; name?: string; node?: string; siloImage?: string; hostUser?: boolean; publishPorts?: boolean;
   portPublishing?: NonNullable<ShipConfig["portPublishing"]>; hostPorts?: Record<"development" | "production", Record<string, string>>;
@@ -101,16 +102,29 @@ export async function initProject(root: string, options: InitOptions = {}, regis
   const { config, registry: selectedRegistry, existing } = await planInitProject(root, options, registry);
   const requiredEnv = adapterFor(config, selectedRegistry).describeRelease?.(config, root)?.requiredEnv ?? [];
   // All validation happens before publishing any files.
-  await mkdir(resolve(root, "ship"), { recursive: true });
+  const migrated = await copyLegacyTemplates(root);
+  await mkdir(resolve(root, DOCKER_DIRECTORY), { recursive: true });
   for (const [filename, contents] of Object.entries(await renderTemplates(config, await resolveWorkspace(config, root), selectedRegistry))) {
-    const destination = resolve(root, "ship", filename);
+    const destination = resolve(root, DOCKER_DIRECTORY, filename);
     if (filename === "ship.schema.json" || options.force || !(await exists(destination))) {
       await mkdir(dirname(destination), { recursive: true });
       await writeFile(destination, contents, { mode: filename.endsWith(".sh") ? 0o755 : 0o644 });
+    } else if (migrated) {
+      const previous = await readFile(destination, "utf8");
+      const updated = relocateDockerReferences(previous, DOCKER_DIRECTORY);
+      if (updated !== previous) await writeFile(destination, updated);
     }
   }
-  await writeFile(resolve(root, "ship.json"), JSON.stringify({ $schema: existing.$schema ?? "./ship/ship.schema.json", ...config, ...(config.externalNetwork === null ? { externalNetwork: undefined } : {}) }, null, 2) + "\n");
-  await appendRules(resolve(root, ".dockerignore"), [".ship-secrets", "**/.npmrc", "**/.env", "**/.env.*", "**/node_modules", "**/.yarn/cache", "**/.yarn/unplugged", "**/.yarn/install-state.gz", "**/.yarn/build-state.yml", "**/.pnp.*", "node_modules", "dist/ship", ".git", ".env", ".env.*", "!.env.example", "*.tgz", ".npmrc", "ship/.gatsby-static.json"]);
+  if (migrated && config.framework === "gatsby") for (const extension of ["js", "cjs", "mjs", "ts"]) {
+    const filename = resolve(applicationRoot(config, root), `gatsby-config.${extension}`);
+    if (!await exists(filename)) continue;
+    const previous = await readFile(filename, "utf8");
+    const next = previous.replace(/(['"])((?:\.\.?\/)+)ship\/gatsby-adapter\.cjs\1/g, `$1$2${DOCKER_DIRECTORY}/gatsby-adapter.cjs$1`);
+    if (previous !== next) await writeFile(filename, next);
+  }
+  const schema = !existing.$schema || existing.$schema === "./ship/ship.schema.json" ? `./${DOCKER_DIRECTORY}/ship.schema.json` : existing.$schema;
+  await writeFile(resolve(root, "ship.json"), JSON.stringify({ $schema: schema, ...config, ...(config.externalNetwork === null ? { externalNetwork: undefined } : {}) }, null, 2) + "\n");
+  await appendRules(resolve(root, ".dockerignore"), [".ship-secrets", "**/.npmrc", "**/.env", "**/.env.*", "**/node_modules", "**/.yarn/cache", "**/.yarn/unplugged", "**/.yarn/install-state.gz", "**/.yarn/build-state.yml", "**/.pnp.*", "node_modules", "dist/ship", ".git", ".env", ".env.*", "!.env.example", "*.tgz", ".npmrc", "docker/ship-legacy", `${DOCKER_DIRECTORY}/.gatsby-static.json`]);
   const ignorePath = resolve(root, ".dockerignore");
   const ignore = await readFile(ignorePath, "utf8");
   const active = ignore.split(/\r?\n/).map(line => line.trim()).filter(line => line && !line.startsWith("#"));
@@ -118,12 +132,13 @@ export async function initProject(root: string, options: InitOptions = {}, regis
   if (BUILD_EXCLUSIONS.some(rule => active.lastIndexOf(rule) <= lastNegation)) {
     await writeFile(ignorePath, `${ignore}\n# Keep credential exclusions after negation rules.\n${BUILD_EXCLUSIONS.join("\n")}\n`);
   }
-  await appendRules(resolve(root, ".gitignore"), [".ship-secrets/", ".npmrc", "node_modules/", ".env", ".env.*", "!.env.example", "!.env.production.example", "dist/ship/", "ship/.gatsby-static.json", "ship/docker-compose.generated.yml", "ship/docker-compose.production.yml"]);
+  await appendRules(resolve(root, ".gitignore"), [".ship-secrets/", ".npmrc", "node_modules/", ".env", ".env.*", "!.env.example", "!.env.production.example", "dist/ship/", "docker/ship-legacy/", `${DOCKER_DIRECTORY}/.gatsby-static.json`, `${DOCKER_DIRECTORY}/docker-compose.generated.yml`, `${DOCKER_DIRECTORY}/docker-compose.production.yml`]);
   const updates = await writeProjectEnvironment(root, await buildProjectCompose(config, root, "development", "local", selectedRegistry),
     await buildProjectCompose(config, root, "production", "local", selectedRegistry), config.serviceNames.app ?? "app", requiredEnv, options.hostPorts);
   for (const { file, added, updated, removed } of updates) {
     const details = Object.entries({ added, updated, removed }).filter(([, keys]) => keys.length).map(([action, keys]) => `${action} ${keys.join(", ")}`);
     if (details.length) report?.(`${relative(root, file)} · ${details.join(" · ")}`);
   }
+  await publishLauncher(root);
   return config;
 }

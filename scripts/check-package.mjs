@@ -51,7 +51,7 @@ try {
   assert.equal(diagnostics.ok, doctor.status === 0); assert.ok(Array.isArray(diagnostics.checks));
   assert.ok(diagnostics.checks.some(check => check.name === 'project' && check.status === 'ok'));
   assert.ok(!diagnostics.checks.some(check => check.name === 'project' && check.status === 'error'));
-  await assert.rejects(stat(join(app, 'ship/docker-compose.generated.yml')));
+  await assert.rejects(stat(join(app, 'docker/ship/docker-compose.generated.yml')));
 
   await mkdir(site);
   await writeFile(join(site, 'package.json'), JSON.stringify({ private: true, type: 'commonjs', packageManager: 'npm@12.2.2',
@@ -84,7 +84,8 @@ export default { apiVersion: 1, name: 'installed', version: '1.0.0',
   await writeFile(join(custom, 'ship.json'), JSON.stringify({ extensions: ['ship.extensions.mjs'], framework: 'installed-node' }));
   run([cli, '--project-directory', custom, 'init', '--no-interaction'], consumer);
   run([cli, '--project-directory', custom, 'config:test'], consumer);
-  assert.equal(await readFile(join(custom, 'ship/extensions/installed/notes.txt'), 'utf8'), 'installed extension template');
+  assert.equal(run([join(custom, 'ship'), '--version'], consumer).trim(), pkg.version);
+  assert.equal(await readFile(join(custom, 'docker/ship/extensions/installed/notes.txt'), 'utf8'), 'installed extension template');
   await writeFile(join(consumer, 'extension.mts'), `import { builtinAdapters, createRegistry, type ShipExtension } from ${JSON.stringify(pkg.name)};
 const extension = { apiVersion: 1, name: 'typed', version: '1.0.0', adapters: [
   { ...builtinAdapters.get('generic')!, key: 'typed-node', label: 'Typed Node' }
@@ -110,7 +111,7 @@ const bundledSchema = JSON.parse(await readFile(createRequire(import.meta.url).r
 const canonical = JSON.parse(await readFile(${JSON.stringify(join(root, "schema/canonical/ship.schema.json"))}, 'utf8'));
 assert.deepEqual(bundledSchema, canonical);
 const authored = JSON.parse(await readFile(join(process.argv[2], 'ship.json'), 'utf8'));
-assert.equal(authored.$schema, './ship/ship.schema.json');
+assert.equal(authored.$schema, './docker/ship/ship.schema.json');
 assert.deepEqual(JSON.parse(await readFile(join(process.argv[2], authored.$schema), 'utf8')), shipConfigSchema);
 const extensionConfig = await readConfig(process.argv[5]);
 const registry = await loadExtensions(process.argv[5], extensionConfig.extensions);
@@ -128,11 +129,11 @@ const model = buildCompose(config, process.argv[2], 'production');
 assert.ok(model.services.mongodb.build);
 assert.equal(model.services.app.environment.MONGODB_ROOT_PASSWORD, '');
 process.chdir(process.argv[3]);
-const adapter = createRequire(import.meta.url)(join(process.argv[3], 'ship/gatsby-adapter.cjs'))();
+const adapter = createRequire(import.meta.url)(join(process.argv[3], 'docker/ship/gatsby-adapter.cjs'))();
 await adapter.adapt({ routesManifest: [{ type: 'static', path: '/' }], functionsManifest: [], pathPrefix: '',
   headerRoutes: [{ path: '/*', headers: [{ key: 'cache-control', value: 'public, max-age=0, must-revalidate' }] }] });
-assert.equal(JSON.parse(await readFile('ship/.gatsby-static.json', 'utf8')).static, true);
-assert.match(await readFile('ship/nginx.conf', 'utf8'), /X-Content-Type-Options/);
+assert.equal(JSON.parse(await readFile('docker/ship/.gatsby-static.json', 'utf8')).static, true);
+assert.match(await readFile('docker/ship/nginx.conf', 'utf8'), /X-Content-Type-Options/);
 `);
   run([verify, app, site, workspace, custom], consumer);
   if (outputDirectory) {

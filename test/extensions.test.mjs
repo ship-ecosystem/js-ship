@@ -96,9 +96,9 @@ key:'local-cache',label:'Local cache',group:'queue',volumes:['data'],compose:c=>
   await writeFile(join(root, 'ship.json'), JSON.stringify({ extensions: ['./ship.extensions.mjs', 'extra.cjs'], services: { queue: 'local-cache' } }));
   const cfg = await initProject(root);
   assert.deepEqual(cfg.extensions, ['ship.extensions.mjs', 'extra.cjs']);
-  assert.equal(await readFile(join(root, 'ship/extensions/local/notes.txt'), 'utf8'), 'local template');
+  assert.equal(await readFile(join(root, 'docker/ship/extensions/local/notes.txt'), 'utf8'), 'local template');
   const registry = await loadExtensions(root, cfg.extensions);
-  const schema = JSON.parse(await readFile(join(root, 'ship/ship.schema.json'), 'utf8'));
+  const schema = JSON.parse(await readFile(join(root, 'docker/ship/ship.schema.json'), 'utf8'));
   assert.deepEqual(schema, createConfigSchema(registry));
   const validate = new Ajv({ strictTuples: false }).compile(schema);
   assert.equal(validate(cfg), true, JSON.stringify(validate.errors));
@@ -106,7 +106,7 @@ key:'local-cache',label:'Local cache',group:'queue',volumes:['data'],compose:c=>
   assert.throws(() => buildCompose(cfg, root, 'development'), /load|Load/);
   assert.equal((await buildProjectCompose(cfg, root, 'production')).services.app.environment.QUEUE_HOST, 'local-cache');
   assert.deepEqual(await templateProblems(cfg, root), []);
-  await rm(join(root, 'ship/extensions/local/notes.txt'));
+  await rm(join(root, 'docker/ship/extensions/local/notes.txt'));
   await assert.rejects(loadProject(root), /extensions\/local\/notes.txt is missing/);
   await initProject(root);
   const otherRegistry = createRegistry([{ apiVersion: 1, name: 'local', version: '2.0.0' }]);
@@ -164,7 +164,7 @@ test('custom static defaults select Nginx packaging without injecting Vite build
   }] }]);
   const config = await initProject(root, { framework: 'custom-static' }, registry);
   assert.equal(config.deployment, 'static');
-  const dockerfile = await readFile(join(root, 'ship/Dockerfile'), 'utf8');
+  const dockerfile = await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8');
   assert.doesNotMatch(dockerfile, /run "\$SHIP_BUILD_SCRIPT"[^\n]*--base/);
   assert.match(dockerfile, /\/app\/public\/ \/usr\/share\/nginx\/html/);
   const model = await buildProjectCompose(config, root, 'production', 'local', registry);

@@ -51,7 +51,7 @@ for (const manager of ['npm', 'pnpm', 'yarn']) {
       assert.equal(command[0], manager);
       assert.equal(command.includes('--'), manager === 'npm');
       assert.equal(command.at(-1), '/');
-      const dockerfile = await readFile(join(root, 'ship/Dockerfile'), 'utf8');
+      const dockerfile = await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8');
       assert.ok(!/@[A-Z_]+@/.test(dockerfile));
       assert.match(dockerfile, /nginx=1\.30\.8-r1/);
       assert.match(dockerfile, /USER 101:101/);
@@ -60,7 +60,7 @@ for (const manager of ['npm', 'pnpm', 'yarn']) {
       const runtimeStage = dockerfile.split(' AS production\n')[1].split('FROM base AS development')[0];
       assert.ok(!runtimeStage.includes('node_modules'));
       assert.ok(!runtimeStage.includes('COPY --from=builder --chown=node:node /app /app'));
-      const nginx = await readFile(join(root, 'ship/nginx.conf'), 'utf8');
+      const nginx = await readFile(join(root, 'docker/ship/nginx.conf'), 'utf8');
       assert.ok(nginx.includes(docs ? '$uri/ =404' : '$uri/ /index.html'));
       assert.match(nginx, /try_files \$uri =404/);
       const prod = buildCompose({ ...cfg, publishPorts: true }, root, 'production');
@@ -80,7 +80,7 @@ for (const manager of ['npm', 'pnpm', 'yarn']) {
       const prod = buildCompose(cfg, root, 'production');
       assert.deepEqual(prod.services.app.command, [manager, 'run', framework === 'nestjs' ? 'start:prod' : 'start']);
       assert.equal(prod.services.app.build.args.SHIP_PACKAGE_MANAGER_VERSION, manager === 'npm' ? DEFAULT_NPM_VERSION : manager === 'pnpm' ? '12.21.0' : '4.18.1');
-      const dockerfile = await readFile(join(root, 'ship/Dockerfile'), 'utf8');
+      const dockerfile = await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8');
       assert.match(dockerfile, manager === 'npm' ? /'npm' 'prune' '--omit=dev'/ : manager === 'pnpm' ? /'pnpm' 'prune' '--prod'/ : /'yarn' 'workspaces' 'focus' '--all' '--production'/);
       assert.match(dockerfile, /USER node/);
       assert.ok(!dockerfile.includes('nginx'));
@@ -115,15 +115,15 @@ test('frontend containers do not receive database credentials', async t => {
 test('template changes require an explicit refresh and preserve custom edits on failure', async t => {
   const root = await fixture(t, { scripts: { dev: 'node app.mjs', start: 'node app.mjs' } });
   const cfg = await initProject(root);
-  await writeFile(join(root, 'ship/Dockerfile'), '# custom\n');
+  await writeFile(join(root, 'docker/ship/Dockerfile'), '# custom\n');
   await writeFile(join(root, 'package.json'), JSON.stringify({ packageManager: 'pnpm@12.21.0', scripts: { dev: 'node app.mjs', start: 'node app.mjs' } }));
   await rm(join(root, 'package-lock.json'));
   await writeFile(join(root, 'pnpm-lock.yaml'), "lockfileVersion: '9.0'\n");
   await assert.rejects(initProject(root, { packageManager: 'pnpm', packageManagerVersion: '12.21.0' }), /ship init --force/);
-  assert.equal(await readFile(join(root, 'ship/Dockerfile'), 'utf8'), '# custom\n');
+  assert.equal(await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8'), '# custom\n');
   assert.equal((await readConfig(root)).packageManager, cfg.packageManager);
   await initProject(root, { packageManager: 'pnpm', packageManagerVersion: '12.21.0', force: true });
-  assert.match(await readFile(join(root, 'ship/dev-entrypoint.sh'), 'utf8'), /'pnpm' 'install'.*'--force'/);
+  assert.match(await readFile(join(root, 'docker/ship/dev-entrypoint.sh'), 'utf8'), /'pnpm' 'install'.*'--force'/);
   assert.equal((await loadProject(root)).packageManager, 'pnpm');
 });
 
@@ -133,7 +133,7 @@ test('manual packaging changes are caught before build/exec instead of using sta
   await writeFile(join(root, 'ship.json'), JSON.stringify({ ...cfg, outputDirectory: 'output' }));
   await assert.rejects(loadProject(root), /different packaging/);
   await initProject(root, { force: true });
-  assert.match(await readFile(join(root, 'ship/Dockerfile'), 'utf8'), /\/app\/output\//);
+  assert.match(await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8'), /\/app\/output\//);
 });
 
 test('Next.js detection selects its output adapter; explicit generic selection remains available', async t => {
@@ -170,14 +170,14 @@ test('npm manifest pins are respected and workspace files fail before publishing
 test('legacy templates need refresh; custom nginx edits survive ordinary init', async t => {
   const root = await fixture(t, { dependencies: { vue: '3.5.0', vite: '7.0.0' }, scripts: { dev: 'vite', build: 'vite build' } });
   await initProject(root);
-  await writeFile(join(root, 'ship/nginx.conf'), '# user routing\n');
+  await writeFile(join(root, 'docker/ship/nginx.conf'), '# user routing\n');
   await initProject(root);
-  assert.equal(await readFile(join(root, 'ship/nginx.conf'), 'utf8'), '# user routing\n');
-  await rm(join(root, 'ship/.ship-template.json'));
+  assert.equal(await readFile(join(root, 'docker/ship/nginx.conf'), 'utf8'), '# user routing\n');
+  await rm(join(root, 'docker/ship/.ship-template.json'));
   await assert.rejects(loadProject(root), /predate packaging metadata/);
   await assert.rejects(initProject(root), /ship init --force/);
   await initProject(root, { force: true });
-  assert.match(await readFile(join(root, 'ship/nginx.conf'), 'utf8'), /listen 8080/);
+  assert.match(await readFile(join(root, 'docker/ship/nginx.conf'), 'utf8'), /listen 8080/);
 });
 
 test('static configuration rejects path traversal, server commands and incompatible scripts', () => {

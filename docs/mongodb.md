@@ -30,7 +30,7 @@ your runtime `MONGODB_URI` without selecting a local MongoDB service. Omit
 [external services](external-services.md).
 
 MongoDB runs from a project-owned image based on `mongo:8.0.38`. Ship publishes
-`ship/mongodb/` bootstrap/health files. Named instances share this image; each
+`docker/ship/mongodb/` bootstrap/health files. Named instances share this image; each
 has separate data and configuration/key volumes. Release builds/exports the image
 once and boots it on the destination without access to these source files.
 

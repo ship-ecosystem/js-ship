@@ -10,6 +10,7 @@ import { initProject } from "./init.js";
 import type { PackageManagerName } from "./contracts.js";
 import type { Runner } from "./process.js";
 import { prepareDevelopmentRun } from "./development-run.js";
+import { dockerDirectory } from "./layout.js";
 
 export interface SwitchOptions { yes?: boolean; force?: boolean; verbose?: boolean; confirm?: (message: string) => Promise<boolean> }
 /** Stage dependency changes in a disposable container; keep the running app's volumes intact. */
@@ -22,10 +23,11 @@ export async function switchPackageManager(root: string, target: string, runner:
   if (!EXACT_VERSION.test(version)) throw new ConfigError(["Supply an exact stable package-manager version; latest and ranges are not reproducible."]);
   parseConfig({ ...config, packageManager: name, packageManagerVersion: version }, root);
   const registry = await loadExtensions(root, config.extensions);
-  const oldTemplates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
+  const directory = dockerDirectory(root);
+  const oldTemplates = await renderTemplates(config, await resolveWorkspace(config, root), registry, directory);
   if (!options.force) for (const [file, expected] of Object.entries(oldTemplates)) {
-    const path = resolve(root, "ship", file);
-    if (file !== "ship.schema.json" && await exists(path) && await readFile(path, "utf8") !== expected) throw new ConfigError([`ship/${file} has custom edits. Back them up and use --force to regenerate templates during the package-manager switch.`]);
+    const path = resolve(root, directory, file);
+    if (file !== "ship.schema.json" && await exists(path) && await readFile(path, "utf8") !== expected) throw new ConfigError([`${directory}/${file} has custom edits. Back them up and use --force to regenerate templates during the package-manager switch.`]);
   }
   const foreign = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"].filter(file => file !== packageManagers[name].lockfile);
   const removed: string[] = [];
@@ -33,7 +35,7 @@ export async function switchPackageManager(root: string, target: string, runner:
   const message = `Switch to ${name}@${version}; replace ${removed.join(", ") || "no foreign lockfiles"}, reinstall container dependencies and regenerate Ship templates${options.force ? " (including custom edits)" : ""}?`;
   if (!options.yes && !await options.confirm?.(message)) throw new ConfigError(["Package-manager switch cancelled; no files changed. Use --yes for automation after reviewing the lockfile changes."]);
   const execute = await prepareDevelopmentRun(root, config, registry, runner, options.verbose);
-  const files = ["package.json", "ship.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", ".yarnrc.yml", ".env", ".env.example", ".env.production", ".env.production.example", ".gitignore", ".dockerignore", ...Object.keys(oldTemplates).map(file => `ship/${file}`)];
+  const files = ["package.json", "ship.json", "package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock", ".yarnrc.yml", ".env", ".env.example", ".env.production", ".env.production.example", ".gitignore", ".dockerignore", ...Object.keys(oldTemplates).map(file => `${directory}/${file}`)];
   const backup = new Map<string, { bytes: Buffer; mode: number } | null>();
   for (const file of files) {
     const path = resolve(root, file);

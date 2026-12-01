@@ -24,7 +24,8 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
     },
-    "./schema.json": "./schema/canonical/ship.schema.json"
+    "./schema.json": "./schema/canonical/ship.schema.json",
+    "./cli": "./dist/cli.js"
   },
   "files": [
     "dist",

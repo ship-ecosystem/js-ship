@@ -33,7 +33,7 @@ test('failed install restores manifests and lockfiles; custom templates are prot
  await assert.rejects(switchPackageManager(root, 'pnpm@12.21.0', async args => { if (args.includes('--no-frozen-lockfile')) throw new Error('install failed'); return ''; }, { yes: true }), /install failed/);
  assert.deepEqual(await readFile(join(root, 'package.json')), manifest);
  assert.deepEqual(await readFile(join(root, 'package-lock.json')), lock);
- await writeFile(join(root, 'ship/Dockerfile'), '# custom\n');
+ await writeFile(join(root, 'docker/ship/Dockerfile'), '# custom\n');
  let ran = false;
  await assert.rejects(switchPackageManager(root, 'pnpm@12.21.0', async () => { ran = true; return ''; }, { yes: true }), /custom edits/);
  assert.equal(ran, false);

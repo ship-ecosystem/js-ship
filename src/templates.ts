@@ -9,6 +9,7 @@ import { loadExtensions } from "./extensions.js";
 import type { ExtensionRegistry, ShipConfig } from "./contracts.js";
 import { exists, readJson } from "./config.js";
 import { packageManagers } from "./package-managers.js";
+import { DOCKER_DIRECTORY, dockerDirectory, relocateDockerReferences } from "./layout.js";
 
 const quote = (arg: string): string => `'${arg.replaceAll("'", "'\\''")}'`;
 const shell = (args: readonly string[]): string => args.map(quote).join(" ");
@@ -21,8 +22,9 @@ export function templateSettings(config: ShipConfig, workspacePackages: readonly
     ...(config.framework === "next" && plan.kind === "static" ? { nextStaticRouting: 1 } : {}) };
 }
 export async function templateProblems(config: ShipConfig, root: string, registry?: ExtensionRegistry): Promise<string[]> {
-  if (!(await exists(resolve(root, "ship/Dockerfile")))) return [];
-  const marker = resolve(root, "ship/.ship-template.json");
+  const directory = dockerDirectory(root);
+  if (!(await exists(resolve(root, directory, "Dockerfile")))) return [];
+  const marker = resolve(root, directory, ".ship-template.json");
   if (!(await exists(marker))) return ["Existing Docker templates predate packaging metadata. Review your edits, then run ship init --force to publish current templates."];
   const settings = await readJson(marker);
   const expected = templateSettings(config, await resolveWorkspace(config, root), registry ?? await loadExtensions(root, config.extensions));
@@ -30,7 +32,7 @@ export async function templateProblems(config: ShipConfig, root: string, registr
     : ["Docker templates were generated for different packaging settings. Review your edits, then run ship init --force."];
 }
 
-export async function renderTemplates(config: ShipConfig, workspacePackages: readonly string[] = [], registry?: ExtensionRegistry): Promise<Record<string, string>> {
+export async function renderTemplates(config: ShipConfig, workspacePackages: readonly string[] = [], registry?: ExtensionRegistry, directory = DOCKER_DIRECTORY): Promise<Record<string, string>> {
   const adapter = adapterFor(config, registry);
   const plan = adapter.packaging(config);
   const appPath = config.workspace ? `/app/${config.workspace.app}` : "/app";
@@ -103,5 +105,5 @@ export async function renderTemplates(config: ShipConfig, workspacePackages: rea
     files["nginx.conf"] = `server {\n    listen 8080;\n    server_name _;\n    root /usr/share/nginx/html;\n    index index.html;\n    absolute_redirect off;\n${headers}    error_page 404 ${config.basePath}404.html;\n    location = ${config.basePath}404.html { internal; }\n${baseRedirect}    location ${config.basePath} { try_files $uri $uri.html $uri/ ${fallback}; }\n${nextRoutes}    location ~* \\.(?:js|mjs|css|map|json|png|jpg|jpeg|gif|svg|ico|webp|woff2?|ttf|wasm)$ {\n        try_files $uri =404;\n    }\n}\n`;
   }
   Object.assign(files, registry?.templates ?? {});
-  return Object.fromEntries(Object.entries(files).map(([name, contents]) => [name, contents.replace(/\r\n/g, "\n")]));
+  return Object.fromEntries(Object.entries(files).map(([name, contents]) => [name, relocateDockerReferences(contents.replace(/\r\n/g, "\n"), directory)]));
 }

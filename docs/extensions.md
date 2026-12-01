@@ -51,7 +51,7 @@ export default {
 
 Run `ship init` (or `ship init --framework example-node`) and `ship config:test`.
 For existing templates, review edits and use `ship init --force`. Current templates
-use format 9. The example's notes appear at `ship/extensions/example/notes.txt`.
+use format 9. The example's notes appear at `docker/ship/extensions/example/notes.txt`.
 Use `serviceNames` to rename existing services; an extension is not necessary for
 renaming. Reusing complex built-in adapters/services may depend on their dedicated
 core template strategy; the simple generic/Redis example above fits API v1.
@@ -145,7 +145,7 @@ must be identical; use separate keys for distinct builds. For example:
 compose: context => ({
   build: {
     context: context.projectRoot,
-    dockerfile: 'ship/extensions/example/Dockerfile',
+    dockerfile: 'docker/ship/extensions/example/Dockerfile',
   },
   volumes: [context.volume('data') + ':/data'],
   // Add the appropriate command and healthcheck for the chosen image.
@@ -153,7 +153,7 @@ compose: context => ({
 ```
 
 Provide the Dockerfile and supporting text through the extension's `templates`
-map. Paths are relative to `ship/extensions/<extension-name>/`; traversal and
+map. Paths are relative to `docker/ship/extensions/<extension-name>/`; traversal and
 non-text contents are rejected. Shell files receive executable permissions. Use
 [build/runtime credential mechanisms](build-environment.md), not literal secrets
 in template contents.

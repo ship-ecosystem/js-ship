@@ -41,7 +41,7 @@ test('interactive choices equal flag-based initialization; explicit flags are ne
 test('invalid interactive choices retry; existing selections and template edits are preserved', async t => {
   const root = await fixture(t);
   await initProject(root, { database: 'mongodb', cache: 'redis', mongodbMode: 'standalone' });
-  const dockerfile = join(root, 'ship/Dockerfile'), edited = (await readFile(dockerfile, 'utf8')) + '\n# keep this edit\n';
+  const dockerfile = join(root, 'docker/ship/Dockerfile'), edited = (await readFile(dockerfile, 'utf8')) + '\n# keep this edit\n';
   await writeFile(dockerfile, edited);
   let attempts = 0; const notices = [];
   const opts = await interactiveInitOptions(root, {}, async q => {
@@ -100,7 +100,7 @@ test('doctor separates Compose and daemon failures and never echoes raw stderr',
 });
 test('doctor works with missing templates and never regenerates Compose or templates', async t => {
   const root = await fixture(t); await initProject(root, { database: 'mongodb' });
-  await rm(join(root, 'ship/mongodb/health.js'));
+  await rm(join(root, 'docker/ship/mongodb/health.js'));
   const before = await readdir(join(root, 'ship'));
   const report = await diagnoseProject(root, dockerRunner().runner);
   assert.equal(report.ok, false);

@@ -20,7 +20,7 @@ test('catalog Node images meet the policy and an old overridden base fails befor
       '--entrypoint', 'node', image, '/run/ship/check-runtime.mjs'], root);
   }
   await assert.rejects(run(['docker', 'build', '--target', 'base', '--build-arg', 'NODE_IMAGE=node:22.23.3-bookworm-slim',
-    '-f', 'ship/Dockerfile', '.'], root, { capture: true }), error => {
+    '-f', 'docker/ship/Dockerfile', '.'], root, { capture: true }), error => {
     assert.match(error.stderr + error.stdout, /Node 22\.23\.3 does not meet Ship's runtime policy/);
     assert.doesNotMatch(error.stderr + error.stdout, /npm install --global.*DONE/);
     return true;

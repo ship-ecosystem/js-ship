@@ -64,7 +64,7 @@ test('context protections and required secret checks fail before Docker; public 
   assert.equal((await buildContextProblems(root)).length, 1);
   await initProject(root);
   assert.deepEqual(await buildContextProblems(root), []);
-  await writeFile(join(root, 'ship/Dockerfile.dockerignore'), 'node_modules\n');
+  await writeFile(join(root, 'docker/ship/Dockerfile.dockerignore'), 'node_modules\n');
   assert.match((await buildContextProblems(root)).join(), /overrides the protected/);
 });
 

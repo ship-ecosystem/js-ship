@@ -99,7 +99,7 @@ See [image build output](../README.md#image-build-output).
 `ship init` adds `.ship-secrets/` and `.npmrc` to Git ignore rules. Build-context
 rules exclude `.ship-secrets` and `.npmrc`/`.env` files at every depth,
 including example environment files. Ship refuses builds if those exclusions are
-missing, followed by negation rules, or overridden by `ship/Dockerfile.dockerignore`.
+missing, followed by negation rules, or overridden by `docker/ship/Dockerfile.dockerignore`.
 Do not commit credential files already tracked by Git; ignore rules do not untrack
 existing files.
 

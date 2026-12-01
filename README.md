@@ -80,11 +80,21 @@ ship down
 ```
 
 Init publishes `ship.json`, Dockerfiles, entrypoints, offline editor schema and
-framework helpers under `ship/`. Commit these and the lockfile. Init fills in
+framework helpers under `docker/ship/` and a project-root `ship` launcher. Commit these and the lockfile. Init fills in
 development defaults and prepares production settings from the production stack.
 Set any `CHANGE_ME` values in `.env.production` before building. Init preserves
 custom settings and comments while updating Ship-managed connection endpoints.
 Do not commit `.env`, `.env.production`, private registry configuration or build secrets.
+
+### Upgrading the project layout
+
+Re-run `npx ship init` in an existing project. Ship moves the managed
+`ship/` directory to `docker/ship-legacy/`, publishes the templates in
+`docker/ship/`, and creates a project launcher where the directory used to be.
+Keep the backup until you have reviewed your customizations. Update any
+`docker-compose.override.yml` paths that point at the old directory. Existing
+project names and volume names stay the same. With JavaScript Ship installed
+in the project, run `./ship up` or `node ship up` on Windows.
 
 ## Commands
 
@@ -197,7 +207,7 @@ with the same literal root directory. Custom output directories are explicit in
 
 ```json
 {
-  "$schema": "./ship/ship.schema.json",
+  "$schema": "./docker/ship/ship.schema.json",
   "name": "my-app",
   "framework": "generic",
   "deployment": "node",

@@ -4,7 +4,7 @@
 
 ```json
 {
-  "$schema": "./ship/ship.schema.json",
+  "$schema": "./docker/ship/ship.schema.json",
   "framework": "generic",
   "deployment": "node",
   "node": "24",
@@ -13,7 +13,7 @@
 }
 ```
 
-The generated `ship/ship.schema.json` is self-contained and can be committed with
+The generated `docker/ship/ship.schema.json` is self-contained and can be committed with
 `ship.json`. Editors that support JSON Schema can offer completion, documentation
 and validation without a public GitHub repository or npm release. Ship never
 fetches the URL/path in `$schema`; it is an editor hint, not executable configuration.

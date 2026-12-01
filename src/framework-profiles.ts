@@ -57,7 +57,7 @@ function profileAdapter(key: keyof typeof PROFILES): FrameworkAdapter {
       const build = scriptText(manifest, config.scripts.build);
       if (key === "angular" && (dev.trim() !== "ng serve" || build.trim() !== "ng build")) errors.push("Angular scripts must be ng serve and ng build; angularProject selects the application and Ship selects production configuration.");
       if (key === "nuxt" && config.deployment === "static" && !/^nuxt\s+generate(?:\s|$)/.test(build.trim())) errors.push("Nuxt static deployment requires a nuxt generate script.");
-      if (key === "gatsby" && (dev.trim() !== "gatsby develop" || build.trim() !== "gatsby build")) errors.push("Gatsby scripts must be gatsby develop and gatsby build; configure ship/gatsby-adapter.cjs in gatsby-config.");
+      if (key === "gatsby" && (dev.trim() !== "gatsby develop" || build.trim() !== "gatsby build")) errors.push("Gatsby scripts must be gatsby develop and gatsby build; configure the generated Gatsby adapter in gatsby-config.");
       return errors;
     },
     packaging: plan,

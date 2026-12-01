@@ -62,7 +62,8 @@ export function parseConfig(data: unknown, root: string): ShipConfig {
   let workspace: ShipConfig["workspace"] = null;
   if (data.workspace !== undefined && data.workspace !== null) {
     if (!isObject(data.workspace) || !safeRelativePath(data.workspace.app) ||
-      ["node_modules", "ship", ".git", ".ship-secrets"].includes(String(data.workspace.app).split("/")[0]!) ||
+      ["node_modules", "ship", ".git", ".ship-secrets"].includes(data.workspace.app.split("/")[0]!) ||
+      /^(?:docker\/ship(?:-legacy)?)(?:\/|$)/.test(data.workspace.app) ||
       Object.keys(data.workspace).some(key => !["app", "buildDependencies"].includes(key))) problems.push("workspace needs a safe app directory and optional buildDependencies list.");
     else {
       const dependencies = data.workspace.buildDependencies ?? [];

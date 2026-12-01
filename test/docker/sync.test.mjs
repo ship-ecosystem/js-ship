@@ -22,7 +22,7 @@ test('Mutagen initial sync, frozen install, HTTP reload and teardown', { timeout
  await cp(resolve('examples/node'), root, { recursive: true });
  await ship(['init', '--no-interaction', '--name', name]);
  await ship(['up']);
- const prefix = ['docker', 'compose', '--project-directory', root, '-f', join(root, 'ship/docker-compose.generated.yml')];
+ const prefix = ['docker', 'compose', '--project-directory', root, '-f', join(root, 'docker/ship/docker-compose.generated.yml')];
  const output = await run([...prefix, 'port', 'app', '3000'], root, { capture: true });
  const port = Number(output.trim().split(':').at(-1));
  await waitForResponse(`http://127.0.0.1:${port}`);

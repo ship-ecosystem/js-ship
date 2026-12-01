@@ -144,14 +144,14 @@ launches a CommonJS temporary script that fails in that scope. Merge this into
 your existing `gatsby-config.js` after `ship init` publishes the adapter:
 
 ```js
-const shipStatic = require('./ship/gatsby-adapter.cjs');
+const shipStatic = require('./docker/ship/gatsby-adapter.cjs');
 module.exports = { adapter: shipStatic(), trailingSlash: 'always' };
 ```
 
 An ESM configuration can use `gatsby-config.mjs` in the CommonJS project:
 
 ```js
-import shipStatic from './ship/gatsby-adapter.cjs';
+import shipStatic from './docker/ship/gatsby-adapter.cjs';
 export default { adapter: shipStatic(), trailingSlash: 'always' };
 ```
 

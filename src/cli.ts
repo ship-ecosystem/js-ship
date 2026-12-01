@@ -167,7 +167,7 @@ async function main(argv: string[]): Promise<void> {
       finally { terminal.close(); }
     }
     await initProject(root, initOptions, undefined, message => console.log(message));
-    console.log("Initialized ship.json and ship/. Commit these files, then run ship up."); return;
+    console.log("Initialized ship.json and docker/ship/. Run ship up to start the stack."); return;
   }
   if (command === "doctor") {
     const opts = options(args, { json: { type: "boolean" } });

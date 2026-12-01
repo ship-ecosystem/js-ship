@@ -46,21 +46,21 @@ for (const manager of ['npm', 'pnpm', 'yarn']) for (const framework of Object.ke
     assert.equal(model.services.app.volumes, undefined);
     const adapter = builtinAdapters.get(framework);
     const plan = adapter.packaging(cfg);
-    const dockerfile = await readFile(join(root, 'ship/Dockerfile'), 'utf8');
+    const dockerfile = await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8');
     assert.ok(!/@[A-Z_]+@/.test(dockerfile));
-    assert.match(dockerfile, /node ship\/prepare-output.mjs --clean/);
+    assert.match(dockerfile, /node docker\/ship\/prepare-output.mjs --clean/);
     assert.equal(model.services.app.command[0], mode === 'node' ? 'node' : 'nginx');
     if (mode === 'node') {
       assert.ok(dockerfile.includes('COPY --from=builder --chown=node:node /opt/ship-runtime /app'));
       assert.equal(model.services.app.command[1], plan.entrypoint);
-      assert.ok(dockerfile.indexOf(manager === 'yarn' ? "'focus'" : "'prune'") < dockerfile.lastIndexOf('RUN node ship/prepare-output.mjs'));
+      assert.ok(dockerfile.indexOf(manager === 'yarn' ? "'focus'" : "'prune'") < dockerfile.lastIndexOf('RUN node docker/ship/prepare-output.mjs'));
     } else {
       assert.ok(dockerfile.includes('nginx=1.30.8-r1'));
       assert.equal(model.services.app.environment, undefined);
     }
     if (framework === 'next' && mode === 'node') assert.equal(model.services.app.environment.HOSTNAME, '0.0.0.0');
     if (['nuxt','tanstack-start'].includes(framework) && mode === 'node') assert.ok(dockerfile.includes('ENV NITRO_PRESET=node-server'));
-    if (framework === 'angular' && mode === 'static') assert.match(await readFile(join(root, 'ship/nginx.conf'), 'utf8'), /index\.csr\.html/);
+    if (framework === 'angular' && mode === 'static') assert.match(await readFile(join(root, 'docker/ship/nginx.conf'), 'utf8'), /index\.csr\.html/);
     assert.equal((await loadProject(root)).framework, framework);
     const dev = buildCompose(cfg, root, 'development').services.app.command;
     assert.equal(dev[0], manager);
@@ -87,7 +87,7 @@ test('Astro static subpaths agree between development, build and Nginx routing',
   assert.ok(command.includes('--base'), 'development must receive the configured subpath');
   assert.equal(command[command.indexOf('--base') + 1], '/guide/');
   assert.deepEqual(builtinAdapters.get('astro').buildArguments(cfg), ['--base', '/guide/']);
-  assert.match(await readFile(join(root, 'ship/nginx.conf'), 'utf8'), /location \/guide\//);
+  assert.match(await readFile(join(root, 'docker/ship/nginx.conf'), 'utf8'), /location \/guide\//);
 });
 
 test('Angular development authorizes loopback SSR hosts without overriding production host policy', async t => {
@@ -100,7 +100,7 @@ test('Angular development authorizes loopback SSR hosts without overriding produ
 
 test('older process entrypoints require an explicit template refresh before startup', async t => {
   const { root } = await project(t, 'next', 'node');
-  const path = join(root, 'ship/.ship-template.json');
+  const path = join(root, 'docker/ship/.ship-template.json');
   const metadata = JSON.parse(await readFile(path, 'utf8'));
   metadata.format = 3;
   await writeFile(path, JSON.stringify(metadata));
@@ -111,7 +111,7 @@ test('older process entrypoints require an explicit template refresh before star
 
 test('older Next static routing requires refresh without invalidating standalone templates', async t => {
   const { root } = await project(t, 'next', 'static');
-  const path = join(root, 'ship/.ship-template.json');
+  const path = join(root, 'docker/ship/.ship-template.json');
   const metadata = JSON.parse(await readFile(path, 'utf8'));
   delete metadata.nextStaticRouting;
   await writeFile(path, JSON.stringify(metadata));
@@ -186,7 +186,7 @@ test('Angular object outputPath and deployment switches stay aligned with produc
   assert.equal(node.serverEntry,'out/site/node/server.mjs');
   const site=await initProject(root,{deployment:'static',force:true});
   assert.equal(site.outputDirectory,'out/site/client');assert.equal(site.serverEntry,null);
-  assert.ok((await readFile(join(root,'ship/Dockerfile'),'utf8')).includes('/app/out/site/client/'));
+  assert.ok((await readFile(join(root,'docker/ship/Dockerfile'),'utf8')).includes('/app/out/site/client/'));
 });
 
 test('unsupported deployment modes and missing runtime adapters fail during configuration', async t => {
@@ -236,7 +236,7 @@ test('Gatsby rejects an ESM root package before its CommonJS CLI subprocess fail
 test('Gatsby accepts built-in header rules, rejects custom rules and refreshes older templates', async t => {
   const { root } = await project(t, 'gatsby', 'static');
   const context = { module: { exports: {} }, require: createRequire(import.meta.url), process: { cwd: () => root } };
-  runInNewContext(await readFile(new URL('../templates/gatsby-adapter.cjs', import.meta.url), 'utf8'), context);
+  runInNewContext(await readFile(join(root, 'docker/ship/gatsby-adapter.cjs'), 'utf8'), context);
   const adapter = context.module.exports();
   const input = { routesManifest: [{ type: 'static', path: '/' }, { type: 'static', path: '/app-hash.js' }], functionsManifest: [], pathPrefix: '', headerRoutes: [
     { path: '/*', headers: [{ key: 'cache-control', value: 'public, max-age=0, must-revalidate' }, { key: 'x-frame-options', value: 'DENY' }] },
@@ -249,12 +249,12 @@ test('Gatsby accepts built-in header rules, rejects custom rules and refreshes o
     { path: '/*', headers: [{ key: 'x-frame-options', value: 'SAMEORIGIN' }] },
     { path: '/custom/*', headers: [{ key: 'cache-control', value: 'public, max-age=0, must-revalidate' }] },
   ]) await assert.rejects(adapter.adapt({ ...input, headerRoutes: [rule] }), /custom redirects\/headers/);
-  const nginx = await readFile(join(root, 'ship/nginx.conf'), 'utf8');
+  const nginx = await readFile(join(root, 'docker/ship/nginx.conf'), 'utf8');
   assert.match(nginx, /add_header X-Content-Type-Options "nosniff" always/);
   assert.match(nginx, /add_header Cache-Control "public, max-age=0, must-revalidate" always/);
-  const metadata = JSON.parse(await readFile(join(root, 'ship/.ship-template.json'), 'utf8'));
+  const metadata = JSON.parse(await readFile(join(root, 'docker/ship/.ship-template.json'), 'utf8'));
   delete metadata.gatsbyStaticHeaders;
-  await writeFile(join(root, 'ship/.ship-template.json'), JSON.stringify(metadata));
+  await writeFile(join(root, 'docker/ship/.ship-template.json'), JSON.stringify(metadata));
   await assert.rejects(loadProject(root), /ship init --force/);
   await initProject(root, { force: true });
   assert.equal((await loadProject(root)).framework, 'gatsby');

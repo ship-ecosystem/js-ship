@@ -65,7 +65,7 @@ test('Yarn interactive and flagged initialization agree, including framework scr
   assert.equal(cfg.packageManagerVersion, '4.18.1');
   assert.deepEqual(scriptCommand(cfg, 'dev', ['--port', '5173', 'space value']), ['yarn', 'run', 'dev', '--port', '5173', 'space value']);
   assert.equal(buildCompose(cfg, root, 'development').services.app.command[0], 'yarn');
-  const dockerfile = await readFile(join(root, 'ship/Dockerfile'), 'utf8');
+  const dockerfile = await readFile(join(root, 'docker/ship/Dockerfile'), 'utf8');
   assert.match(dockerfile, /@yarnpkg\/cli-dist@\$SHIP_PACKAGE_MANAGER_VERSION/);
   assert.doesNotMatch(dockerfile, /"yarn@\$SHIP_PACKAGE_MANAGER_VERSION"/);
 });

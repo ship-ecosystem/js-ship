@@ -7,7 +7,7 @@ import { waitForResponse } from './support.mjs';
 
 test('Gatsby: static adapter builds HTML/assets, serves without Node/sources and rejects SSR', { timeout: 900_000 }, async t => {
   const files = {
-    'gatsby-config.mjs': "import shipStatic from './ship/gatsby-adapter.cjs'; process.env.GATSBY_CPU_COUNT='2'; export default {adapter:shipStatic(),trailingSlash:'always'};",
+    'gatsby-config.mjs': "import shipStatic from './docker/ship/gatsby-adapter.cjs'; process.env.GATSBY_CPU_COUNT='2'; export default {adapter:shipStatic(),trailingSlash:'always'};",
     'src/pages/index.jsx': "import React from 'react'; export default function Page(){return <h1>Ship-Gatsby-static</h1>;}",
     'static/fixture.txt': 'framework public asset',
   };

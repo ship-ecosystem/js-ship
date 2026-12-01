@@ -23,7 +23,7 @@ test('Playwright browser server reaches renamed app and Cypress runs on demand',
  await ship(['init', '--no-interaction']);
  await writeFile(join(root, 'docker-compose.override.yml'), JSON.stringify({ services: { playwright: { ports: ['127.0.0.1::3000'] } } }));
  await ship(['up']);
- const prefix = ['docker', 'compose', '--project-directory', root, '-f', join(root, 'ship/docker-compose.generated.yml'), '-f', join(root, 'docker-compose.override.yml')];
+ const prefix = ['docker', 'compose', '--project-directory', root, '-f', join(root, 'docker/ship/docker-compose.generated.yml'), '-f', join(root, 'docker-compose.override.yml')];
  const endpoint = await run([...prefix, 'port', 'playwright', '3000'], root, { capture: true });
  const port = Number(endpoint.trim().split(':').at(-1));
  browser = await chromium.connect(`ws://127.0.0.1:${port}/`);

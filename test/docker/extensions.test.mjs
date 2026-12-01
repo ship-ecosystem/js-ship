@@ -32,9 +32,9 @@ adapters:[{key:'example-node',label:'Example Node',defaultDeployment:'node',
  validate:()=>[],packaging:c=>({kind:'node',port:c.port,outputDirectory:null,routing:'spa'}),
  developmentCommand:c=>[c.packageManager,'run',c.scripts.dev],productionCommand:c=>[c.packageManager,'run',c.scripts.start]}],
 services:[{key:'example-redis',label:'Example Redis',group:'cache',volumes:['data'],
- compose:c=>({build:{context:c.projectRoot,dockerfile:'ship/extensions/demo/Dockerfile'},command:['redis-server','--appendonly','yes'],volumes:[c.volume('data')+':/data'],healthcheck:{test:['CMD','/usr/local/bin/demo-health.sh'],interval:'1s',timeout:'3s',retries:30}}),
+ compose:c=>({build:{context:c.projectRoot,dockerfile:'docker/ship/extensions/demo/Dockerfile'},command:['redis-server','--appendonly','yes'],volumes:[c.volume('data')+':/data'],healthcheck:{test:['CMD','/usr/local/bin/demo-health.sh'],interval:'1s',timeout:'3s',retries:30}}),
  appEnvironment:c=>({[c.envPrefix+'CUSTOM_REDIS_HOST']:c.serviceName})}],
-templates:{'Dockerfile':${JSON.stringify(`FROM ${IMAGES.redis}\nCOPY ship/extensions/demo/health.sh /usr/local/bin/demo-health.sh\n`)},'health.sh':'#!/bin/sh\\nexec redis-cli ping\\n'}};`;
+templates:{'Dockerfile':${JSON.stringify(`FROM ${IMAGES.redis}\nCOPY docker/ship/extensions/demo/health.sh /usr/local/bin/demo-health.sh\n`)},'health.sh':'#!/bin/sh\\nexec redis-cli ping\\n'}};`;
   await writeFile(join(root, 'ship.extensions.mjs'), definition);
   await writeFile(join(root, 'ship.json'), JSON.stringify({ name, extensions: ['ship.extensions.mjs'], framework: 'example-node', publishPorts: true,
     services: { cache: 'example-redis' }, serviceNames: { 'example-redis': 'cache' }, additionalServices: [{ group: 'cache', service: 'example-redis', name: 'analytics' }] }));

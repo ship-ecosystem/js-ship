@@ -16,6 +16,7 @@ import { ConfigError, ProcessError } from "./errors.js";
 import { buildProjectCompose } from "./compose.js";
 import { availablePorts, localPortAvailable, portNumber } from "./ports.js";
 import { parseEnv } from "./production.js";
+import { DOCKER_DIRECTORY, dockerDirectory } from "./layout.js";
 
 export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; multiple?: boolean; validate?: (value: string) => boolean }
 export type AskInit = (question: InitQuestion) => Promise<string>;
@@ -242,11 +243,12 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   if (config.portPublishing) for (const [environment, ids] of Object.entries(config.portPublishing))
     inform(`${environment} host ports: ${ids.join(", ") || "none"}.`);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
-  const changes: string[] = ["ship.json", ".dockerignore", ".gitignore", "development and production environment files"];
+  const changes: string[] = ["ship.json", "ship launcher", ".dockerignore", ".gitignore", "development and production environment files"];
+  const currentDirectory = dockerDirectory(root);
   for (const [name, content] of Object.entries(templates)) {
-    const path = resolve(root, "ship", name);
-    if (!await exists(path)) changes.push(`create ship/${name}`);
-    else if (await readFile(path, "utf8") !== content) changes.push(`${options.force || name === "ship.schema.json" ? "update" : "preserve edited"} ship/${name}`);
+    const path = resolve(root, currentDirectory, name);
+    if (!await exists(path)) changes.push(`create ${DOCKER_DIRECTORY}/${name}`);
+    else if (await readFile(path, "utf8") !== content) changes.push(`${options.force || name === "ship.schema.json" ? "update" : "preserve edited"} ${DOCKER_DIRECTORY}/${name}`);
   }
   inform(`Files: ${changes.join("; ")}.`);
   if (typeof raw.name === "string" && raw.name !== config.name) inform(`WARNING: changing name from ${raw.name} to ${config.name} creates a different Docker project and volume prefix. Existing data remains under the old identity; migrate it explicitly before deploying.`);

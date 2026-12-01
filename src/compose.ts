@@ -10,6 +10,7 @@ import { ConfigError } from "./errors.js";
 import { builtinServices, serviceContext } from "./services.js";
 import { selectPorts } from "./ports.js";
 import { httpProbe } from "./runtime.js";
+import { DOCKER_DIRECTORY, LEGACY_DIRECTORY, dockerDirectory, relocateDockerReferences } from "./layout.js";
 
 export const processDefinition = (value: ProcessConfig): ProcessDefinition => typeof value === "string" || Array.isArray(value) ? { command: value as Command } : value as ProcessDefinition;
 export const externalNetworks = (config: ShipConfig): string[] => config.externalNetwork === null ? [] : typeof config.externalNetwork === "string" ? [config.externalNetwork] : [...config.externalNetwork];
@@ -39,6 +40,7 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
   if (config.extensions.length && !registry) throw new ConfigError(["Load the extension registry before synchronous planning, or use buildProjectCompose."]);
   if (config.workspace && !workspacePackages.includes(config.workspace.app)) throw new ConfigError(["Workspace Compose generation needs resolved package paths. Use buildProjectCompose for workspace projects."]);
   const production = environment === "production";
+  const directory = dockerDirectory(root);
   const sync = !production && mutagenEnabled();
   const selected = selections(config, environment, root, registry);
   const adapter = adapterFor(config, registry);
@@ -69,6 +71,17 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
   for (const { definition, context } of selected) {
     if (production && definition.developmentOnly) continue;
     const fragment = definition.compose(context);
+    if (directory === DOCKER_DIRECTORY && fragment.build && typeof fragment.build === "object") {
+      const build = fragment.build as Record<string, unknown>;
+      for (const key of ["dockerfile", "dockerfile_inline", "context"]) {
+        const value = build[key];
+        if (typeof value === "string") {
+          const legacy = resolve(root, LEGACY_DIRECTORY);
+          build[key] = value.startsWith(legacy + "/")
+            ? resolve(root, directory) + value.slice(legacy.length) : relocateDockerReferences(value, directory);
+        }
+      }
+    }
     if (sync && Array.isArray(fragment.volumes)) fragment.volumes = fragment.volumes.map(mount => {
       if (typeof mount === "string" && [".", root].includes(mount.split(":")[0]!)) return `ship_source:${mount.split(":").slice(1).join(":")}`;
       if (mount && typeof mount === "object" && mount.type === "bind" && mount.source === root) return { ...mount, type: "volume", source: "ship_source" };
@@ -113,7 +126,7 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
   };
   model.services[app] = {
     ...base,
-    build: { context: resolve(root), dockerfile: "ship/Dockerfile", target: environment, ...(buildSecrets.length ? { secrets: buildSecrets } : {}), args: {
+    build: { context: resolve(root), dockerfile: `${directory}/Dockerfile`, target: environment, ...(buildSecrets.length ? { secrets: buildSecrets } : {}), args: {
       ...(production ? Object.fromEntries(Object.entries(config.build.publicEnv).map(([key, value]) => [key, value.replaceAll("$", "$$$$")])) : {}),
       NODE_IMAGE: IMAGES[`node${config.node}` as keyof typeof IMAGES],
       SHIP_PACKAGE_MANAGER_VERSION: config.packageManagerVersion,
