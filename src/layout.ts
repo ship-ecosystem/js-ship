@@ -1,5 +1,5 @@
 import { existsSync, lstatSync } from "node:fs";
-import { cp, mkdir, rename, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 
 export const DOCKER_DIRECTORY = "docker/ship";
@@ -25,10 +25,16 @@ export function relocateDockerReferences(contents: string, directory: string): s
 export async function copyLegacyTemplates(root: string): Promise<boolean> {
   if (dockerDirectory(root) !== LEGACY_DIRECTORY) return false;
   await mkdir(resolve(root, "docker"), { recursive: true });
-  await cp(resolve(root, LEGACY_DIRECTORY), resolve(root, DOCKER_DIRECTORY), {
-    recursive: true,
-    filter: source => !/[/\\]docker-compose\.(?:generated|production)\.yml$/.test(source),
-  });
+  const stage = await mkdtemp(resolve(root, "docker/.ship-migrate-"));
+  try {
+    const destination = resolve(stage, "templates");
+    await cp(resolve(root, LEGACY_DIRECTORY), destination, {
+      recursive: true,
+      verbatimSymlinks: true,
+      filter: source => !/[/\\]docker-compose\.(?:generated|production)\.yml$/.test(source),
+    });
+    await rename(destination, resolve(root, DOCKER_DIRECTORY));
+  } finally { await rm(stage, { recursive: true, force: true }); }
   return true;
 }
 

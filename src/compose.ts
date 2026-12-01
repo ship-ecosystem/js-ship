@@ -1,7 +1,7 @@
 import { mutagenEnabled } from "./sync.js";
 import { createHash } from "node:crypto";
 import { resolveWorkspace } from "./workspaces.js";
-import { resolve } from "node:path";
+import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ExtensionRegistry, Command, ComposeModel, Environment, ServiceContext, ServiceDefinition, ShipConfig, ProcessConfig, ProcessDefinition } from "./contracts.js";
 import { adapterFor } from "./adapters.js";
 import { IMAGES } from "./images.js";
@@ -77,8 +77,9 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
         const value = build[key];
         if (typeof value === "string") {
           const legacy = resolve(root, LEGACY_DIRECTORY);
-          build[key] = value.startsWith(legacy + "/")
-            ? resolve(root, directory) + value.slice(legacy.length) : relocateDockerReferences(value, directory);
+          const legacyPath = isAbsolute(value) && key !== "dockerfile_inline" ? relative(legacy, value) : "";
+          const insideLegacy = legacyPath && legacyPath !== ".." && !legacyPath.startsWith(".." + sep) && !isAbsolute(legacyPath);
+          build[key] = insideLegacy ? resolve(root, directory, legacyPath) : relocateDockerReferences(value, directory);
         }
       }
     }

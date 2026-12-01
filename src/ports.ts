@@ -8,7 +8,14 @@ export interface PublishedPort {
   defaultPort: number;
   protocol: string;
   mapping: string | Record<string, unknown>;
+  label?: string;
 }
+
+const portLabels = new Map([
+  ["garage:3900", "Garage S3 API"], ["garage:3903", "Garage admin UI and API"],
+  ["seaweedfs:8333", "SeaweedFS S3 API"], ["seaweedfs:8888", "SeaweedFS filer UI"],
+  ["meilisearch:7700", "Meilisearch API and search preview"],
+]);
 
 export function portNumber(value: unknown): number | undefined {
   const text = String(value);
@@ -91,7 +98,8 @@ function describePort(service: string, source: unknown, environment: Environment
   const bind = environment === "development" ? "127.0.0.1" : address;
   const mapping = long ? { ...long, published, ...(environment === "development" ? { host_ip: "127.0.0.1" } : {}) }
     : `${bind ? `${bind}:` : ""}${published}:${target}${suffix}`;
-  return [`${service}:${containerPort}${suffix}`, { variable, defaultPort, protocol, mapping }];
+  const label = portLabels.get(`${service.split("-")[0]}:${containerPort}`);
+  return [`${service}:${containerPort}${suffix}`, { variable, defaultPort, protocol, mapping, ...(label ? { label } : {}) }];
 }
 
 export function availablePorts(model: ComposeModel, environment: Environment, serviceNames: Record<string, string> = {}, publishedOnly = false): Map<string, PublishedPort> {

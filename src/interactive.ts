@@ -18,7 +18,7 @@ import { availablePorts, localPortAvailable, portNumber } from "./ports.js";
 import { parseEnv } from "./production.js";
 import { DOCKER_DIRECTORY, dockerDirectory } from "./layout.js";
 
-export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; multiple?: boolean; validate?: (value: string) => boolean }
+export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; choiceLabels?: Readonly<Record<string, string>>; multiple?: boolean; validate?: (value: string) => boolean }
 export type AskInit = (question: InitQuestion) => Promise<string>;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown, fallback = ""): string => typeof value === "string" ? value : fallback;
@@ -205,7 +205,8 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
         return (config.serviceNames[source] ?? source) + id.slice(separator);
       }) ?? (environment === "development" || config.publishPorts ? [...availablePorts(model, environment, config.serviceNames, true).keys()] : []);
       const selected = (await ask({ key: `ports-${environment}`, label: `Host ports for ${environment}`,
-        defaultValue: previous.filter(id => candidates.has(id)).join(",") || "none", choices: [...candidates.keys()], multiple: true })).trim();
+        defaultValue: previous.filter(id => candidates.has(id)).join(",") || "none", choices: [...candidates.keys()], multiple: true,
+        choiceLabels: Object.fromEntries([...candidates].flatMap(([id, port]) => port.label ? [[id, `${port.label} (${id})`]] : [])) })).trim();
       const ids = !selected || selected === "none" ? [] : selected.split(",").map(id => id.trim());
       selections[environment] = ids;
       const path = resolve(root, environment === "development" ? ".env" : ".env.production");

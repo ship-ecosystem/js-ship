@@ -36,7 +36,7 @@ export async function terminalInitPrompter(): Promise<TerminalPrompter> {
       let answer: string | string[] | symbol;
       try {
         if (question.multiple && question.choices) answer = await prompts.multiselect({ ...common, required: false,
-          options: question.choices.map(value => ({ value, label: value })), initialValues: question.defaultValue === "none" ? [] : question.defaultValue.split(",").filter(v => question.choices!.includes(v)) });
+          options: question.choices.map(value => ({ value, label: question.choiceLabels?.[value] ?? value })), initialValues: question.defaultValue === "none" ? [] : question.defaultValue.split(",").filter(v => question.choices!.includes(v)) });
         else if (question.choices) answer = await prompts.select({ ...common,
           options: [...question.choices.map(value => ({ value, label: value })), { value: BACK, label: "← Back" }], initialValue: question.defaultValue });
         else answer = await prompts.text({ ...common, initialValue: question.defaultValue,
@@ -58,7 +58,7 @@ function plainPrompter(): TerminalPrompter {
   return {
     inform: message => process.stdout.write(`${message}\n`),
     ask: async question => {
-      if (question.choices) process.stdout.write(question.choices.map((choice, i) => `  ${i + 1}. ${choice}`).join("\n") + "\n");
+      if (question.choices) process.stdout.write(question.choices.map((choice, i) => `  ${i + 1}. ${question.choiceLabels?.[choice] ?? choice}`).join("\n") + "\n");
       process.stdout.write(`${question.label}${question.multiple ? " (comma-separated numbers; none to clear)" : ""} [${question.defaultValue}] (:back to return): `);
       const line = await lines.next();
       if (line.done) throw new ProcessError(interrupted ? "Initialization cancelled; no files written." : "Input closed; initialization cancelled without writing files.", interrupted ? 130 : 1);
