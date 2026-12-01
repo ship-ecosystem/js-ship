@@ -28,7 +28,7 @@ for (const [key, definition] of builtinServices) test(`${key}: named resources, 
   assert.equal(prod.services[key].ports, undefined);
  }
  if (definition.onDemand) { assert.deepEqual(dev.services[key].profiles, ['ship-testing']); assert.equal(dev.services.app.depends_on[key], undefined); }
- if (definition.volumes?.length && !['rabbitmq'].includes(key)) {
+ if (definition.volumes?.length && definition.supportsNamedInstances !== false && !['rabbitmq'].includes(key)) {
   const named = parseConfig({ additionalServices: [{ group: definition.group, service: key, name: 'analytics' }], serviceNames: { [`${key}-analytics`]: 'renamed' } }, '/project');
   const model = buildCompose(named, '/project', 'production');
   if (definition.developmentOnly) return;
@@ -52,6 +52,26 @@ test('browser endpoints follow renamed app hosts and ports without frontend data
  const dev = buildCompose(config, '/project', 'development');
  assert.equal(dev.services.web.environment.PLAYWRIGHT_BASE_URL, 'http://web:5173');
  assert.equal(dev.services.web.environment.DB_PASSWORD, undefined);
+});
+test('Mercure follows renames and advertises its public SSE endpoint without publishing production by default', () => {
+ const config = parseConfig({ services: { broadcasting: 'mercure' }, serviceNames: { mercure: 'hub' }, externalNetwork: 'proxy' }, '/project');
+ const development = buildCompose(config, '/project', 'development');
+ assert.deepEqual(development.services.hub.ports, ['127.0.0.1:${MERCURE_PORT:-8002}:80']);
+ assert.equal(development.services.app.environment.MERCURE_URL, 'http://hub:80/.well-known/mercure');
+ const production = buildCompose(config, '/project', 'production');
+ assert.equal(production.services.hub.ports, undefined);
+ assert.match(production.services.hub.environment.MERCURE_PUBLISHER_JWT_KEY, /\$\{MERCURE_JWT_SECRET:\?/);
+ assert.doesNotMatch(production.services.hub.environment.MERCURE_EXTRA_DIRECTIVES, /anonymous/);
+ assert.deepEqual(production.services.hub.networks, ['ship', 'external']);
+});
+test('storage console mappings are selected independently of their S3 APIs', () => {
+ for (const [storage, port, api] of [['garage', 3903, 3900], ['seaweedfs', 8888, 8333]]) {
+  const config = parseConfig({ services: { storage }, portPublishing: { development: [`${storage}:${port}`], production: [] } }, '/project');
+  const development = buildCompose(config, '/project', 'development');
+  assert.match(development.services[storage].ports[0], new RegExp(`^127.0.0.1:.*:${port}$`));
+  assert.ok(development.services[storage].expose.includes(api));
+  assert.equal(buildCompose(config, '/project', 'production').services[storage].ports, undefined);
+ }
 });
 import { productionWarnings } from '../dist/production.js';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';

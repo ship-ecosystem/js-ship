@@ -275,7 +275,8 @@
         },
         "broadcasting": {
           "enum": [
-            "centrifugo"
+            "centrifugo",
+            "mercure"
           ]
         },
         "broker": {

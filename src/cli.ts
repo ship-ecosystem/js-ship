@@ -65,7 +65,7 @@ Production
 
 Adapters: generic, react, vue, angular, svelte, nestjs, fastify, expressjs,
           next, nuxt, sveltekit, astro, vitepress, tanstack-start, gatsby.
-Package managers: pinned npm, pnpm and Yarn 4 (node_modules). 22 infrastructure and testing services; see docs/services.md.
+Package managers: pinned npm, pnpm and Yarn 4 (node_modules). See docs/services.md for infrastructure and testing services.
 Init prompts in terminals; --no-interaction skips all questions.
 Deployment modes and verification status are documented in docs/frameworks.md.
 `;

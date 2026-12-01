@@ -7,6 +7,7 @@ import { ConfigError } from "./errors.js";
 const servicePorts: Record<string, number[]> = {
   mysql: [3306], mariadb: [3306], sqlserver: [1433], valkey: [6379], memcached: [11211],
   mailpit: [1025], rabbitmq: [5672], playwright: [3000],
+  seaweedfs: [8888], garage: [3903],
 };
 
 /** PHP and JS share these server-side protocols; no language library is installed. */
@@ -44,6 +45,8 @@ function portable(key: string): ServiceDefinition {
       const result = replace(source ?? template, c) as ComposeService;
       if (key === "playwright") result.command = ["npx", "-y", `playwright@${SERVICE_IMAGES.playwright.match(/:v([0-9.]+)-/)![1]}`, "run-server", "--host", "0.0.0.0", "--port", "3000"];
       if (key === "garage") result.build = { context: resolve(c.projectRoot ?? ".", "ship/garage"), dockerfile: "Dockerfile", args: { GARAGE_RPC_PUBLIC_ADDR: `${c.serviceName}:3901` } };
+      if (key === "seaweedfs") (result.healthcheck as Record<string, unknown>).test = ["CMD-SHELL",
+        "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status && wget -q -O /dev/null http://127.0.0.1:8888/readyz"];
       if (key === "silo" && c.config?.siloImage === "distroless") result.image = SERVICE_IMAGES.silodistroless;
       const upgrade = packageUpgrades[key];
       if (upgrade) {
@@ -130,4 +133,43 @@ const bullBoard: ServiceDefinition = {
   appEnvironment: () => ({}),
   http: () => [{ port: 3000, role: "dashboard", health: null, urlSetting: "BULL_BOARD_URL" }],
 };
-export const portableServices: readonly ServiceDefinition[] = [...Object.keys(portableServiceData).map(portable), selenium, bullBoard];
+
+function mercureEnvironment(context: ServiceContext): Record<string, string> {
+  return {
+    MERCURE_URL: `http://${context.serviceName}:80/.well-known/mercure`,
+    MERCURE_PUBLIC_URL: context.credential("MERCURE_PUBLIC_URL", `http://localhost:${context.setting("MERCURE_PORT", "8002")}/.well-known/mercure`),
+    MERCURE_JWT_SECRET: context.credential("MERCURE_JWT_SECRET", "ship-mercure-development-secret-only"),
+    MERCURE_JWT_ISSUER: context.credential("MERCURE_JWT_ISSUER", "http://localhost"),
+  };
+}
+
+const mercure: ServiceDefinition = {
+  key: "mercure", label: "Mercure (Server-Sent Events)", group: "broadcasting", volumes: ["data", "config"],
+  supportsNamedInstances: false,
+  appEnvironment: mercureEnvironment,
+  compose(context) {
+    const development = context.environment === "development";
+    const settings = mercureEnvironment(context);
+    return {
+      image: SERVICE_IMAGES.mercure, expose: [80],
+      ...(development || context.config?.publishPorts || context.config?.portPublishing ?
+        { ports: [`${development ? "127.0.0.1:" : ""}${context.setting("MERCURE_PORT", "8002")}:80`] } : {}),
+      volumes: [`${context.volume("data")}:/data`, `${context.volume("config")}:/config`],
+      environment: {
+        SERVER_NAME: ":80",
+        MERCURE_PUBLISHER_JWT_KEY: settings.MERCURE_JWT_SECRET,
+        MERCURE_SUBSCRIBER_JWT_KEY: settings.MERCURE_JWT_SECRET,
+        MERCURE_TRUSTED_ISSUERS: settings.MERCURE_JWT_ISSUER,
+        MERCURE_EXTRA_DIRECTIVES: [
+          "protocol_version_compatibility 8", `resource_identifier ${settings.MERCURE_PUBLIC_URL}`,
+          `cors_origins ${context.credential("MERCURE_ALLOWED_ORIGINS", "*")}`,
+          ...(development ? ["anonymous", "cookie_name mercure_access_token"] : []),
+        ].join("\n"),
+      },
+      healthcheck: { test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:2019/mercure/health/ready"], interval: "5s", timeout: "5s", retries: 10 },
+      restart: "unless-stopped",
+    };
+  },
+  http: () => [{ port: 80, role: "sse", health: "/", urlSetting: "MERCURE_PUBLIC_URL" }],
+};
+export const portableServices: readonly ServiceDefinition[] = [...Object.keys(portableServiceData).map(portable), selenium, bullBoard, mercure];

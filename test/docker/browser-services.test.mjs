@@ -45,3 +45,42 @@ test('Playwright browser server reaches renamed app and Cypress runs on demand',
  await ship(['up']);
  await ship(['test', '--', '--browser', 'electron']);
 });
+
+test('ship test starts a Selenium session against a renamed application', { timeout: 600_000 }, async t => {
+ const root = await mkdtemp(join(tmpdir(), 'ship-js-selenium-'));
+ const name = `ship-js-selenium-${randomBytes(5).toString('hex')}`;
+ const cli = resolve('dist/cli.js');
+ const ship = args => run([process.execPath, cli, ...args], root, { env: { ...process.env, APP_PORT: '0' } });
+ t.after(async () => {
+  await ship(['down', '--volumes']).catch(() => {});
+  await run(['docker', 'image', 'rm', `${name}-app:local`], root).catch(() => {});
+  await rm(root, { recursive: true, force: true });
+ });
+ await cp(resolve('examples/node'), root, { recursive: true });
+ await writeFile(join(root, 'ship.json'), JSON.stringify({ name, serviceNames: { app: 'web', selenium: 'grid' }, services: { testing: 'selenium' } }));
+ const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+ manifest.scripts['test:e2e'] = 'node selenium.mjs';
+ await writeFile(join(root, 'package.json'), JSON.stringify(manifest));
+ await writeFile(join(root, 'selenium.mjs'), `
+import assert from 'node:assert/strict';
+const endpoint = process.env.SELENIUM_REMOTE_URL;
+assert.equal(new URL(endpoint).host, 'grid:4444');
+async function webdriver(path, method = 'GET', body) {
+  const response = await fetch(endpoint.replace(/\\/$/, '') + path, {
+    method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+  });
+  assert.equal(response.ok, true, await response.clone().text());
+  return (await response.json()).value;
+}
+const { sessionId } = await webdriver('/session', 'POST', { capabilities: { alwaysMatch: {
+  browserName: 'chrome', 'goog:chromeOptions': { args: ['--headless', '--no-sandbox', '--disable-dev-shm-usage'] },
+} } });
+try {
+  await webdriver('/session/' + sessionId + '/url', 'POST', { url: 'http://web:3000/' });
+  assert.match(await webdriver('/session/' + sessionId + '/source'), /Hello from JavaScript Ship/);
+} finally { await webdriver('/session/' + sessionId, 'DELETE'); }
+`);
+ await ship(['init', '--no-interaction']);
+ await ship(['up']);
+ await ship(['test']);
+});

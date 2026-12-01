@@ -151,7 +151,7 @@ ship -v build
 | search | Meilisearch, Elasticsearch, Typesense |
 | mail | Mailpit |
 | broker | RabbitMQ |
-| broadcasting | Centrifugo |
+| broadcasting | Centrifugo, Mercure |
 | testing | Playwright, Cypress, Selenium |
 | queue-dashboard | Bull Board |
 

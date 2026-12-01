@@ -15,10 +15,11 @@ export const SERVICE_IMAGES = {
   "playwright": "mcr.microsoft.com/playwright:v1.65.1-noble",
   "cypress": "cypress/included:16.3.0",
   "centrifugo": "centrifugo/centrifugo:v6.10.3",
+  "mercure": "dunglas/mercure:v1.1.6",
   "rabbitmq": "rabbitmq:4.4.1-management-alpine",
   "selenium": "selenium/standalone-chromium:4.53.0-20261120",
   "bullboard": "ghcr.io/felixmosh/bull-board:9.14.0",
-  "garage": "dxflrs/garage:v2.5.0",
+  "garage": "dxflrs/garage:v2.6.0",
   "garageconfig": "alpine:3.24.4",
   "silodistroless": "pgsty/silo:RELEASE.2026-11-12T00-00-00Z-distroless"
 } as const;

@@ -12,7 +12,7 @@ SDK dependencies or application handlers automatically.
 | search | meilisearch, elasticsearch, typesense |
 | mail | mailpit |
 | broker | rabbitmq |
-| broadcasting | centrifugo |
+| broadcasting | centrifugo, mercure |
 | testing | playwright, cypress, selenium |
 | queue-dashboard | bull-board |
 
@@ -118,3 +118,15 @@ switching over.
 Ship builds PostgreSQL, MySQL, Typesense, Elasticsearch, SeaweedFS and Cypress from their pinned upstream
 versions and applies distribution package updates. The rebuilt production service
 images ship in portable releases.
+## Mercure and storage consoles
+
+Select `broadcasting=mercure` for Server-Sent Events. Publish from the server
+using `MERCURE_URL` and subscribe with an EventSource pointing at
+`MERCURE_PUBLIC_URL`. Set the production public URL, allowed origins, JWT
+issuer, and JWT secret in `.env.production`. Only include the public URL in
+frontend build settings.
+
+For optional local access, select Garage S3 (3900) and its admin UI/API (3903)
+separately. The admin UI uses `GARAGE_ADMIN_TOKEN`. SeaweedFS likewise has an
+S3 API (8333) and a filer UI (8888). Publish these through `portPublishing`
+only in the environments where you need them.

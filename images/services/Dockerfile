@@ -14,9 +14,10 @@ FROM axllent/mailpit:v1.34.0 AS mailpit
 FROM mcr.microsoft.com/playwright:v1.65.1-noble AS playwright
 FROM cypress/included:16.3.0 AS cypress
 FROM centrifugo/centrifugo:v6.10.3 AS centrifugo
+FROM dunglas/mercure:v1.1.6 AS mercure
 FROM rabbitmq:4.4.1-management-alpine AS rabbitmq
 FROM selenium/standalone-chromium:4.53.0-20261120 AS selenium
 FROM ghcr.io/felixmosh/bull-board:9.14.0 AS bullboard
-FROM dxflrs/garage:v2.5.0 AS garage
+FROM dxflrs/garage:v2.6.0 AS garage
 FROM alpine:3.24.4 AS garageconfig
 FROM pgsty/silo:RELEASE.2026-11-12T00-00-00Z-distroless AS silodistroless
