@@ -45,9 +45,9 @@ const helpGroups: Record<string, readonly (readonly [name: string, description: 
   ],
   Development: [
     ["up", "Build and start the development stack."],
-    ["run", "Run a command in a disposable setup container.", "[--env NAME=value] [--] COMMAND..."],
     ["down", "Stop the stack. Use --volumes to remove its volumes.", "[--volumes]"],
     ["ps", "List development containers and published ports.", "[OPTIONS] [SERVICE...]"],
+    ["run", "Run a command in a disposable setup container.", "[--env NAME=value] [--] COMMAND..."],
     ["exec", "Execute a command in a running container.", "SERVICE COMMAND..."],
     ["shell", "Open a shell in a running container.", "[SERVICE]"],
     ["logs", "Show or follow container logs.", "[SERVICE] [-f|--follow]"],

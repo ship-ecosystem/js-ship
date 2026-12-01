@@ -102,8 +102,9 @@ in the project, run `./ship up` or `node ship up` on Windows.
 | --- | --- |
 | `ship init [--force] [--no-interaction]` | Configure services/runtime/processes and publish generated files |
 | `ship up` | Build development images, then start services, refresh dependencies, and wait for HTTP |
-| `ship run [--env NAME=value] [--] COMMAND...` | Run a setup command in a disposable container, including before the stack starts |
 | `ship down [--volumes]` | Stop development; `--volumes` also deletes persisted data/dependencies |
+| `ship ps [OPTIONS] [SERVICE...]` | Show development containers and their published ports |
+| `ship run [--env NAME=value] [--] COMMAND...` | Run a setup command in a disposable container, including before the stack starts |
 | `ship exec SERVICE COMMAND...` | Run an arbitrary command in a running service |
 | `ship shell [SERVICE]` | Open sh; defaults to app |
 | `ship logs [SERVICE] [-f]` | Show or follow logs |
@@ -111,7 +112,6 @@ in the project, run `./ship up` or `node ship up` on Windows.
 | `ship npm\|pnpm\|yarn ARGUMENTS...` | Proxy the selected package manager inside app |
 | `ship package-manager TOOL[@VERSION] [--yes] [--force]` | Switch or update the pinned tool from a disposable development container |
 | `ship test [-- ARGUMENTS...]` | Run the selected browser testing tool after `ship up` |
-| `ship ps [OPTIONS] [SERVICE...]` | Show development containers and their published ports |
 | `ship check` | Validate project, templates, both Compose models and production credentials without Docker. |
 | `ship doctor [--json]` | Diagnose Docker/Compose, effective configuration and service state without changing the project |
 | `ship build [--no-cache]` | Build every unique project-owned production image |
