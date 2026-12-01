@@ -89,14 +89,14 @@ export async function buildImages(args: readonly string[], cwd: string, runner: 
 
 type ComposeService = { build?: unknown; image?: string; pull_policy?: string };
 
-async function overriddenServices(prefix: string[], cwd: string, service?: string): Promise<Record<string, ComposeService> | undefined> {
+async function overriddenServices(prefix: string[], cwd: string, service?: string, runner: Runner = run): Promise<Record<string, ComposeService> | undefined> {
   if (prefix.filter(arg => arg === "-f").length < 2) return;
-  const model = await run([...prefix, "config", "--no-env-resolution", "--format", "json", ...(service ? [service] : [])], cwd, { capture: true });
+  const model = await runner([...prefix, "config", "--no-env-resolution", "--format", "json", ...(service ? [service] : [])], cwd, { capture: true });
   return (JSON.parse(model) as { services: Record<string, ComposeService> }).services;
 }
 
-export async function runPullArgs(prefix: string[], cwd: string, service: string): Promise<string[]> {
-  const services = await overriddenServices(prefix, cwd, service);
+export async function runPullArgs(prefix: string[], cwd: string, service: string, runner?: Runner): Promise<string[]> {
+  const services = await overriddenServices(prefix, cwd, service, runner);
   // An override can replace the generated build with an image that still needs to be pulled.
   return !services || services[service]?.build ? ["--pull", "never"] : [];
 }

@@ -20,6 +20,7 @@ import { applicationRoot } from "./workspaces.js";
 import { NODE_MINIMUMS } from "./images.js";
 import { nodeRuntimeProblem } from "./runtime-version.js";
 import { startupTimeout, waitForStack } from "./runtime.js";
+import { prepareDevelopmentRun } from "./development-run.js";
 
 const HELP = `JavaScript Ship ${VERSION} — development milestone
 
@@ -36,9 +37,10 @@ Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
        [--network NAME ... | --no-network]
        [--publish-development SERVICE:PORT ... | none] [--publish-production SERVICE:PORT ... | none]
        [--deploy-command COMMAND ...] [--silo-image standard|distroless] [--no-host-user]
-  package-manager TOOL[@VERSION] [--yes] [--force]  Switch/update in the running app
+  package-manager TOOL[@VERSION] [--yes] [--force]  Switch/update the project tool
   test [-- ARGUMENTS...]     Run the selected browser test tool (after ship up)
   up                         Build, start, wait for services and HTTP
+  run [--env NAME=value] [--] COMMAND...   Run a disposable setup container
   down [--volumes]            Stop; --volumes also deletes persisted data
   exec SERVICE COMMAND...    Execute in a running container
   shell [SERVICE]            Open sh (defaults to app)
@@ -81,7 +83,7 @@ async function main(argv: string[]): Promise<void> {
   const command = argv[0] ?? "--help", args = argv.slice(1);
   if (["--help", "-h", "help"].includes(command)) { console.log(HELP); return; }
   if (["--version", "-V"].includes(command)) { console.log(VERSION); return; }
-  const known = new Set(["init", "up", "down", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "config:test", "doctor", "build", "release", "test", "package-manager"]);
+  const known = new Set(["init", "up", "run", "down", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "config:test", "doctor", "build", "release", "test", "package-manager"]);
   if (!known.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
   if (args.length === 1 && ["--help", "-h"].includes(args[0]!) && !["npm", "pnpm", "yarn"].includes(command)) {
     console.log(HELP); return;
@@ -155,7 +157,7 @@ async function main(argv: string[]): Promise<void> {
     const parsed = parseArgs({ args, options: { yes: { type: "boolean" }, force: { type: "boolean" } }, allowPositionals: true, strict: true });
     if (parsed.positionals.length !== 1) throw new ConfigError(["Usage: ship package-manager npm|pnpm|yarn[@EXACT_VERSION] [--yes] [--force]"]);
     const canPrompt = shouldPromptInit(!!process.stdin.isTTY, !!process.stdout.isTTY, false, process.env.CI);
-    await switchPackageManager(root, parsed.positionals[0]!, run, { yes: parsed.values.yes === true, force: parsed.values.force === true,
+    await switchPackageManager(root, parsed.positionals[0]!, run, { yes: parsed.values.yes === true, force: parsed.values.force === true, verbose,
       ...(canPrompt ? { confirm: async (message: string) => { const terminal = await terminalInitPrompter(); try { return await terminal.ask({ key: "switch", label: message, defaultValue: "no", choices: ["yes", "no"] }) === "yes"; } finally { terminal.close(); } } } : {}) });
     console.log("Package manager updated. Review and commit the manifest/lockfile changes, then run ship up to rebuild the development image."); return;
   }
@@ -183,6 +185,20 @@ async function main(argv: string[]): Promise<void> {
     }
     if (typeof opts.tag !== "string") throw new ConfigError(["release requires --tag TAG."]);
     console.log(`Release written to ${await assembleRelease(root, config, opts.tag, run, registry, { noEnv: opts["no-env"] === true, force: opts.force === true, verbose })}`); return;
+  }
+  if (command === "run") {
+    const env: string[] = [];
+    while (args[0] === "--env") {
+      const setting = args[1];
+      if (!setting || !/^[A-Za-z_][A-Za-z0-9_]*=/.test(setting)) throw new ConfigError(["ship run --env requires NAME=value."]);
+      env.push(setting);
+      args.splice(0, 2);
+    }
+    if (args[0] === "--") args.shift();
+    if (!args[0] || args[0].startsWith("-")) throw new ConfigError(["Usage: ship run [--env NAME=value] [--] COMMAND [ARGUMENTS...]"]);
+    const execute = await prepareDevelopmentRun(root, config, registry, run, verbose);
+    await execute(args, { env, tty: !!process.stdin.isTTY && !!process.stdout.isTTY });
+    return;
   }
   const { prefix, model } = await composePrefix(root, config, "development", "local", { refreshApp: command === "up", registry });
   if (command === "up") {

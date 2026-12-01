@@ -23,6 +23,10 @@ test('switch requires consent, runs tools in the container and records a matchin
  assert.equal(JSON.parse(await readFile(join(root, 'ship.json'))).packageManager, 'pnpm');
  await assert.rejects(stat(join(root, 'package-lock.json')), { code: 'ENOENT' });
  assert.ok(calls.every(args => args[0] === 'docker' && args[1] === 'compose'));
+ const install = calls.find(args => args.includes('--no-frozen-lockfile'));
+ assert.ok(install.includes('run') && install.includes('--rm') && install.includes('--no-deps'));
+ assert.ok(install.includes('/app/node_modules'));
+ assert.ok(calls.every(args => !args.includes('exec')));
 });
 test('failed install restores manifests and lockfiles; custom templates are protected', async t => {
  const root = await project(t), manifest = await readFile(join(root, 'package.json')), lock = await readFile(join(root, 'package-lock.json'));

@@ -92,13 +92,14 @@ Do not commit `.env`, `.env.production`, private registry configuration or build
 | --- | --- |
 | `ship init [--force] [--no-interaction]` | Configure services/runtime/processes and publish generated files |
 | `ship up` | Build development images, then start services, refresh dependencies, and wait for HTTP |
+| `ship run [--env NAME=value] [--] COMMAND...` | Run a setup command in a disposable container, including before the stack starts |
 | `ship down [--volumes]` | Stop development; `--volumes` also deletes persisted data/dependencies |
 | `ship exec SERVICE COMMAND...` | Run an arbitrary command in a running service |
 | `ship shell [SERVICE]` | Open sh; defaults to app |
 | `ship logs [SERVICE] [-f]` | Show or follow logs |
 | `ship db [INSTANCE]` | Open the selected database's client shell |
 | `ship npm\|pnpm\|yarn ARGUMENTS...` | Proxy the selected package manager inside app |
-| `ship package-manager TOOL[@VERSION] [--yes] [--force]` | Switch/update the tool in the running development container |
+| `ship package-manager TOOL[@VERSION] [--yes] [--force]` | Switch or update the pinned tool from a disposable development container |
 | `ship test [-- ARGUMENTS...]` | Run the selected browser testing tool after `ship up` |
 | `ship config:test` | Validate project, templates, both Compose models and production credentials without Docker |
 | `ship doctor [--json]` | Diagnose Docker/Compose, effective configuration and service state without changing the project |
