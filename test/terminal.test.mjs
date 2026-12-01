@@ -13,7 +13,7 @@ if pid==0:
  fcntl.ioctl(1,termios.TIOCSWINSZ,struct.pack("HHHH",40,settings.get('width',120),0,0))
  os.chdir(sys.argv[2]); env=dict(os.environ); env['TERM']='xterm-256color'; env['CI']='false'; env.pop('NO_COLOR',None)
  if settings.get('noColor'): env['NO_COLOR']='1'
- os.execve(sys.argv[1],[sys.argv[1],sys.argv[3],'init',*settings.get('args',[])],env)
+ os.execve(sys.argv[1],[sys.argv[1],sys.argv[3],settings.get('command','init'),*settings.get('args',[])],env)
 buffer=b''; cursor=0
 try:
  def wait_for(text):
@@ -25,7 +25,7 @@ try:
     try: buffer+=os.read(fd,65536)
     except OSError: break
   raise RuntimeError('prompt missing: '+text.decode()+' '+repr(buffer[-1000:]))
- for label,answer in settings['answers']:
+ for label,answer in settings.get('answers',[]):
   wait_for(label.encode()); os.write(fd,answer.encode())
  deadline=time.time()+10; status=None
  while time.time()<deadline:
@@ -34,7 +34,7 @@ try:
    except OSError: pass
   ended,status=os.waitpid(pid,os.WNOHANG)
   if ended: break
- else: raise RuntimeError('cancel did not exit')
+ else: raise RuntimeError('command did not exit')
  while select.select([fd],[],[],0)[0]:
   try: buffer+=os.read(fd,65536)
   except OSError: break
@@ -63,15 +63,15 @@ test('init renders a review and a persistent, redacted summary in rich and plain
  const args = ['--name', 'ship-terminal', '--database', 'postgres', '--cache', 'none', '--no-network', '--node', '24',
   '--package-manager', 'npm', '--package-manager-version', '12.2.2', '--runtime', 'node', '--deployment', 'node',
   '--publish-development', 'app:3000', '--publish-production', 'none'];
- for (const noColor of [false, true]) {
+ for (const { noColor, width } of [{ noColor: false, width: 100 }, { noColor: false, width: 44 }, { noColor: true, width: 44 }]) {
   const root = await mkdtemp(join(tmpdir(), 'ship-terminal-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(resolve('examples/node'), root, { recursive: true });
-  await writeFile(join(root, '.env'), 'DB_PASSWORD=private-development-value\nCUSTOM_URL=https://user:private-url-value@example.test/\n');
+  await writeFile(join(root, '.env'), 'DB_HOST=old-db\nDB_PASSWORD=private-development-value\nCUSTOM_URL=https://user:private-url-value@example.test/\n');
   await writeFile(join(root, '.env.production'), 'CYPRESS_BASE_URL=https://private-removed-value.example.test/\n');
   const prompts = ['Framework', 'Service categories', 'Add a named service instance?', 'Add a custom production process?',
    'Compose service name for app', 'Compose service name for postgres'];
-  const result = await probe(root, { args, width: noColor ? 44 : 100, noColor, answers: [
+  const result = await probe(root, { args, width, noColor, answers: [
    ...prompts.map(label => [label, '\r']),
    ['Write ship.json and generated files?', noColor ? 'yes\r' : '\x1b[A\r'],
   ] });
@@ -83,8 +83,32 @@ test('init renders a review and a persistent, redacted summary in rich and plain
   assert.match(output, /Generic Node\.js application/);
   assert.match(output, /Review setup/);
   assert.doesNotMatch(output, /private-(development|url|removed)-value/);
-  const summary = stripVTControlCharacters(noColor ? result.output : result.output.slice(screenEnd));
-  for (const text of ['Project setup', 'Published ports', 'APP_PORT', '3000', '******', 'Removed',
+  const summary = noColor ? result.output : result.output.slice(screenEnd);
+  if (!noColor) {
+   assert.match(summary, /\x1b\[1m\x1b\[96mAPP_PORT/);
+   assert.match(summary, /\x1b\[1m\x1b\[92mAdded/);
+   assert.match(summary, /\x1b\[1m\x1b\[93mDB_HOST/);
+   assert.match(summary, /\x1b\[1m\x1b\[93mUpdated/);
+   assert.match(summary, /\x1b\[1m\x1b\[91mCYPRESS_BASE_URL/);
+   assert.match(summary, /\x1b\[1m\x1b\[91mRemoved/);
+  }
+  for (const text of ['Project setup', 'Published ports', 'APP_PORT', '3000', '******', 'Updated', 'Removed',
    'Suggested application dependencies', 'Initialized ship.json', 'Next steps', 'CHANGE_ME']) assert.ok(summary.includes(text), text);
  }
+});
+
+test('help colors command names only when terminal colors are enabled', skipPty, async () => {
+ const cwd = process.cwd();
+ const rich = await probe(cwd, { command: '--help' });
+ const plain = await probe(cwd, { command: '--help', noColor: true });
+ const usage = await probe(cwd, { command: 'help', args: ['logs'] });
+ for (const result of [rich, plain, usage]) assert.equal(result.exit, 0);
+ for (const command of ['init', 'package-manager', 'logs', 'config:test', 'release']) {
+  assert.ok(rich.output.includes(`\x1b[1m\x1b[95m${command}\x1b[39m`), command);
+ }
+ assert.match(usage.output, /ship \x1b\[1m\x1b\[95mlogs/);
+ assert.doesNotMatch(plain.output, /\x1b\[/);
+ assert.equal(stripVTControlCharacters(rich.output), plain.output);
+ const piped = await run([process.execPath, resolve('dist/cli.js'), '--help'], cwd, { capture: true });
+ assert.equal(piped, plain.output.replaceAll('\r', ''));
 });

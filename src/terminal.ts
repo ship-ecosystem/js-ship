@@ -39,7 +39,7 @@ export function failure(message: string): void {
 
 const statusStyles: Readonly<Partial<Record<string, Style>>> = {
   OK: "green", WARNING: "yellow", ERROR: "red",
-  Added: "green", Updated: "yellow", Removed: "red", Unchanged: "dim",
+  Added: ["bold", "greenBright"], Updated: ["bold", "yellowBright"], Removed: ["bold", "redBright"], Unchanged: "dim",
   running: "green", healthy: "green", unhealthy: "red", missing: "red", dead: "red", exited: "red",
   starting: "yellow", paused: "yellow", restarting: "yellow", created: "yellow", "—": "dim",
 };
@@ -68,25 +68,32 @@ export function table(title: string, headers: readonly string[], rows: readonly 
     (width, row) => Math.max(width, Math.min(available, row[column]?.length ?? 0)), header.length));
   const minimums = headers.map((header, column) => Math.min(widths[column]!, Math.max(12, header.length)));
   const total = (sizes: readonly number[]) => sizes.reduce((sum, size) => sum + size, (headers.length - 1) * 2);
-  const styled = (column: number, source: string, value: string) => {
+  const statusColumn = headers.indexOf("Status");
+  const styled = (column: number, row: readonly string[], value: string) => {
+    if (column === 0) {
+      const change = row[statusColumn];
+      return paint(change === "Updated" || change === "Removed"
+        ? statusStyles[change]! : ["bold", "cyanBright"], value);
+    }
+    const source = row[column]!;
     const status = ["Status", "State", "Health"].includes(headers[column]!) && Object.hasOwn(statusStyles, source) ? statusStyles[source] : undefined;
-    return status ? paint(status, value) : column === 0 ? paint("bold", value) : value;
+    return status ? paint(status, value) : value;
   };
   if (total(minimums) > available) {
     for (const row of cells) {
-      for (const line of wrap(row[0]!, available)) console.log(`  ${paint("bold", line)}`);
+      for (const line of wrap(row[0]!, available)) console.log(`  ${styled(0, row, line)}`);
       for (let column = 1; column < headers.length; column++) {
         const header = headers[column]!;
         const inline = header.length + 18 <= available + 4;
         const indent = " ".repeat(inline ? header.length + 6 : 6);
         const [first, ...rest] = wrap(row[column]!, Math.max(10, available + 4 - indent.length));
         if (inline) {
-          console.log(`    ${paint("dim", header)}  ${styled(column, row[column]!, first!)}`);
+          console.log(`    ${paint("dim", header)}  ${styled(column, row, first!)}`);
         } else {
           console.log(`    ${paint("dim", header)}`);
-          console.log(`${indent}${styled(column, row[column]!, first!)}`);
+          console.log(`${indent}${styled(column, row, first!)}`);
         }
-        for (const line of rest) console.log(`${indent}${styled(column, row[column]!, line)}`);
+        for (const line of rest) console.log(`${indent}${styled(column, row, line)}`);
       }
     }
     return;
@@ -102,7 +109,7 @@ export function table(title: string, headers: readonly string[], rows: readonly 
     const wrapped = row.map((value, column) => wrap(value, widths[column]!));
     for (let line = 0; line < Math.max(...wrapped.map(cell => cell.length)); line++) {
       console.log("  " + wrapped.map((cell, column) =>
-        styled(column, row[column]!, (cell[line] ?? "").padEnd(column === headers.length - 1 ? 0 : widths[column]!))).join("  "));
+        styled(column, row, (cell[line] ?? "").padEnd(column === headers.length - 1 ? 0 : widths[column]!))).join("  "));
     }
   }
 }

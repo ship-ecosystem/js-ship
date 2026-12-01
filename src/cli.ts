@@ -74,19 +74,20 @@ Deployment modes and verification status are documented in docs/frameworks.md.
 `;
 
 const knownCommands = new Set(["init", "up", "run", "down", "ps", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "bun", "check", "config:test", "doctor", "build", "release", "test", "package-manager"]);
+const commandStyle = ["bold", "magentaBright"] satisfies Parameters<typeof paint>[0];
 
 function printHelp(command?: string): void {
   const lines = HELP.split("\n");
   if (!command) {
     console.log(lines.map(line => {
       if (/^(JavaScript Ship|Project setup$|Development$|Diagnostics$|Production$)/.test(line)) return paint(["bold", "cyan"], line);
-      return line.replace(/^  ([\w:-]+)/, (_match, name: string) => `  ${paint("bold", name)}`);
+      return line.replace(/^  ([\w:-]+)/, (match, name: string) => knownCommands.has(name) ? `  ${paint(commandStyle, name)}` : match);
     }).join("\n"));
     return;
   }
   if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
   const start = lines.findIndex(line => line.trimStart().startsWith(`${command} `));
-  const usage = [lines[start]!.trimStart(), ...lines.slice(start + 1).filter((_, index, following) =>
+  const usage = [paint(commandStyle, command) + lines[start]!.trimStart().slice(command.length), ...lines.slice(start + 1).filter((_, index, following) =>
     following.slice(0, index + 1).every(line => line.startsWith("       ")))];
   console.log(`${paint(["bold", "cyan"], "Usage:")} ship ${usage.join("\n")}`);
 }
