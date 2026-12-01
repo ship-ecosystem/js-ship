@@ -93,6 +93,32 @@ test('explicit force replaces a release only after the replacement is complete',
  await assembleRelease(root, config, 'replace', runner, undefined, { force: true });
  assert.deepEqual(check(first), []);
 });
+
+test('concurrent releases use private Compose files and reject another writer of the same tag', async t => {
+ const { root, config } = await releaseFixture(t);
+ const inputs = new Map();
+ let ready, continueBuild;
+ const firstStarted = new Promise(resolve => { ready = resolve; });
+ const proceed = new Promise(resolve => { continueBuild = resolve; });
+ const concurrentRunner = async args => {
+  if (args.includes('build')) {
+   const path = args[args.indexOf('-f') + 1];
+   const model = JSON.parse((await readFile(path, 'utf8')).split('\n').slice(1).join('\n'));
+   const tag = model.services.app.image.split(':').at(-1);
+   inputs.set(tag, path);
+   if (tag === 'one') { ready(); await proceed; }
+  }
+  return runner(args);
+ };
+ const first = assembleRelease(root, config, 'one', concurrentRunner);
+ await firstStarted;
+ try {
+  await assert.rejects(assembleRelease(root, config, 'one', concurrentRunner), /locked by another build/);
+  const second = await assembleRelease(root, config, 'two', concurrentRunner);
+  assert.deepEqual(check(second), []);
+  assert.notEqual(inputs.get('one'), inputs.get('two'));
+ } finally { continueBuild(); await first; }
+});
 import { createRegistry } from '../dist/extensions.js';
 import { genericAdapter } from '../dist/adapters.js';
 test('adapter capabilities describe real release endpoints, required setting names and console prefixes', async t => {

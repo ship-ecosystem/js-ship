@@ -2,17 +2,18 @@ import { createReadStream, readFileSync } from "node:fs";
 import { chmod, readFile, copyFile, mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { resolve, join } from "node:path";
+import { tmpdir } from "node:os";
 import type { ExtensionRegistry, ComposeModel, ShipConfig } from "./contracts.js";
 import { buildImages, type Runner } from "./process.js";
 import { exists, readJson } from "./config.js";
-import { commandArgv, externalNetworks, processDefinition, selections, render } from "./compose.js";
+import { buildProjectCompose, commandArgv, externalNetworks, processDefinition, selections, render } from "./compose.js";
 import { adapterFor } from "./adapters.js";
 
 import { loadExtensions } from "./extensions.js";
 import { ConfigError } from "./errors.js";
 import { adapterProductionProblems, parseEnv, productionProblems, productionWarnings } from "./production.js";
 import { buildContextProblems, buildSecretProblems } from "./build-environment.js";
-import { composePrefix } from "./project.js";
+import { composeFileArguments } from "./project.js";
 import { composeVariables } from "./environment.js";
 
 // The installed manifest is authoritative for CLI and exported release metadata.
@@ -46,7 +47,25 @@ export function deployScript(config: ShipConfig, model: ComposeModel): string {
 export async function buildProduction(root: string, config: ShipConfig, runner: Runner, tag = "local", options: { noCache?: boolean; registry?: ExtensionRegistry; verbose?: boolean } = {}): Promise<ComposeModel> {
   validateTag(tag);
   const registry = options.registry ?? await loadExtensions(root, config.extensions);
-  const { prefix, model } = await composePrefix(root, config, "production", tag, { registry });
+  return withProductionCompose(root, config, tag, registry, async (prefix, model) => {
+    await buildProductionImages(root, config, runner, prefix, model, registry, options);
+    return model;
+  });
+}
+
+async function withProductionCompose<T>(root: string, config: ShipConfig, tag: string, registry: ExtensionRegistry,
+  action: (prefix: string[], model: ComposeModel) => Promise<T>): Promise<T> {
+  const model = await buildProjectCompose(config, root, "production", tag, registry);
+  const directory = await mkdtemp(join(tmpdir(), "ship-production-"));
+  try {
+    const file = join(directory, "docker-compose.yml");
+    await writeFile(file, render(model), { mode: 0o600 });
+    return await action(["docker", "compose", ...await composeFileArguments(root, "production", file)], model);
+  } finally { await rm(directory, { recursive: true, force: true }); }
+}
+
+async function buildProductionImages(root: string, config: ShipConfig, runner: Runner, prefix: string[], model: ComposeModel,
+  registry: ExtensionRegistry, options: { noCache?: boolean; verbose?: boolean }): Promise<void> {
   const problems = [...await adapterProductionProblems(config, root, registry), ...await productionProblems(model, root), ...await buildContextProblems(root), ...await buildSecretProblems(config, root)];
   if (problems.length) throw new ConfigError(problems);
   for (const warning of await productionWarnings(config, root)) console.warn(`ship: ${warning}`);
@@ -54,7 +73,6 @@ export async function buildProduction(root: string, config: ShipConfig, runner: 
   const owners = new Map<string, string>();
   for (const [name, service] of Object.entries(model.services)) if (service.build && typeof service.image === "string" && !owners.has(service.image)) owners.set(service.image, name);
   await buildImages([...prefix, "--progress", "plain", "build", "--pull", ...(options.noCache ? ["--no-cache"] : []), ...owners.values()], root, runner, `Building production images for ${config.name}…`, options.verbose);
-  return model;
 }
 
 async function sha256(path: string): Promise<string> {
@@ -103,14 +121,25 @@ export async function assembleRelease(root: string, config: ShipConfig, tag: str
   const parent = resolve(root, "dist", "ship");
   const destination = join(parent, tag);
   if (await exists(destination) && !options.force) throw new ConfigError([`Release ${tag} already exists. Use a new tag; existing releases are preserved.`]);
-  const { prefix, model } = await composePrefix(root, config, "production", tag, { registry });
-  const problems = await productionProblems(model, root);
-  if (problems.length) throw new ConfigError(problems);
-  await buildProduction(root, config, runner, tag, { registry, ...(options.verbose === undefined ? {} : { verbose: options.verbose }) });
+  await mkdir(parent, { recursive: true });
+  const lock = join(parent, `.lock-${tag}`);
+  try { await mkdir(lock); } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    throw new ConfigError([`Release ${tag} is locked by another build. If that build was interrupted, remove the empty ${lock} directory after confirming it has stopped.`]);
+  }
+  try {
+    if (await exists(destination) && !options.force) throw new ConfigError([`Release ${tag} already exists. Use a new tag; existing releases are preserved.`]);
+    return await withProductionCompose(root, config, tag, registry, (prefix, model) =>
+      writeRelease(root, config, tag, runner, registry, options, prefix, model, parent, destination));
+  } finally { await rm(lock, { recursive: true }); }
+}
+
+async function writeRelease(root: string, config: ShipConfig, tag: string, runner: Runner, registry: ExtensionRegistry, options: ReleaseOptions,
+  prefix: string[], model: ComposeModel, parent: string, destination: string): Promise<string> {
+  await buildProductionImages(root, config, runner, prefix, model, registry, options);
   const ownedRefs = new Set(Object.values(model.services).filter(service => service.build).map(service => service.image));
   const pullable = Object.keys(model.services).filter(name => !ownedRefs.has(model.services[name]!.image));
   if (pullable.length) await runner([...prefix, "pull", ...pullable], root);
-  await mkdir(parent, { recursive: true });
   const stage = await mkdtemp(join(parent, ".release-"));
   try {
     await chmod(stage, 0o700);
