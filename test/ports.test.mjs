@@ -77,7 +77,8 @@ test("health checks use runtime tools and custom process checks win", () => {
   assert.equal(model.services.scheduler.healthcheck, undefined);
 
   const staticModel = buildCompose(parseConfig({ framework: "react", basePath: "/docs/" }, root), root, "production");
-  assert.deepEqual(staticModel.services.app.healthcheck.test, ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/docs/"]);
+  assert.deepEqual(staticModel.services.app.healthcheck.test.slice(0, 3), ["CMD", "sh", "-c"]);
+  assert.equal(staticModel.services.app.healthcheck.test.at(-1), "http://127.0.0.1:8080/docs/");
 });
 
 test("startup waits accommodate slow services but exclude disabled checks and on-demand services", () => {

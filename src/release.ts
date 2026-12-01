@@ -188,7 +188,7 @@ async function writeRelease(root: string, config: ShipConfig, tag: string, runne
     const app = config.serviceNames.app ?? "app";
     const plan = adapterFor(config, registry).packaging(config);
     const description = adapterFor(config, registry).describeRelease?.(config, root);
-    const http = [{ service: app, port: plan.port, role: "site", health: description?.health ?? (plan.kind === "static" ? config.basePath : null), urlSetting: description?.urlSetting ?? null },
+    const http = [{ service: app, port: plan.port, role: "site", health: description?.health ?? null, urlSetting: description?.urlSetting ?? null },
       ...Object.entries(config.processes).flatMap(([service, value]) => { const h = processDefinition(value).http; return h ? [{ service, port: h.port, role: h.role, health: h.health ?? null, urlSetting: h.urlSetting ?? null }] : []; }),
       ...selections(config, "production", root, registry).filter(({ context }) => Object.hasOwn(compose.services, context.serviceName)).flatMap(({ definition, context }) => definition.http?.(context).map(h => ({ service: context.serviceName, port: h.port, role: h.role, health: h.health ?? null, urlSetting: h.urlSetting ?? null })) ?? [])];
     const interpolation = interpolationMetadata(compose);
