@@ -39,7 +39,7 @@ test('doctor validates the effective override and scopes status to its project i
   await writeFile(join(root, '.env'), 'PRIVATE=private-runtime-value\n');
   await writeFile(join(root, 'docker-compose.override.yml'), 'name: effective-project\nservices: {}\n');
   await writeFile(join(root, 'compose.override.yaml'), 'services: {}\n');
-  const before = await readdir(join(root, 'ship'));
+  const before = await readdir(join(root, 'docker/ship'));
   const m = mock({ effective: { name: 'effective-project', services: { app: { environment: { PRIVATE: 'private-runtime-value' } }, helper: {} } }, rows: [
     { service: 'app', state: 'running' }, { service: 'helper', state: 'running' }, { service: 'old', state: 'running' },
   ] });
@@ -56,7 +56,7 @@ test('doctor validates the effective override and scopes status to its project i
   assert.ok(!merge.args.includes(join(root, 'compose.override.yaml')));
   assert.ok(merge.args.includes(join(root, '.env')));
   assert.ok(merge.options.input.includes('"services"'));
-  assert.deepEqual(await readdir(join(root, 'ship')), before);
+  assert.deepEqual(await readdir(join(root, 'docker/ship')), before);
   assert.equal(await readFile(join(root, '.env'), 'utf8'), 'PRIVATE=private-runtime-value\n');
   assert.doesNotMatch(JSON.stringify(report) + formatDoctor(report), /private-runtime-value|effective-project|private-socket/);
 });

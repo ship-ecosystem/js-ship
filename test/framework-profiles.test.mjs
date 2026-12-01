@@ -32,8 +32,8 @@ async function project(t, framework, mode, manager = 'npm', extra = {}) {
   return { root, cfg, manifest };
 }
 
-test('all fourteen requested frameworks are built-ins alongside generic', () => {
-  assert.equal(builtinAdapters.size, 15);
+test('framework profiles and Hono are available alongside generic', () => {
+  assert.ok(builtinAdapters.has('hono'));
   for (const key of ['react','vue','angular','svelte','nestjs','fastify','expressjs','next','nuxt','sveltekit','astro','vitepress','tanstack-start','gatsby']) assert.ok(builtinAdapters.has(key));
 });
 

@@ -9,17 +9,17 @@ and what it renders or bundles for the browser.
 | Input | Where Ship makes it available | Release behavior |
 | --- | --- | --- |
 | `.env` | Development app containers for Node deployment strategies via `env_file`; also development Compose interpolation | Not selected as the production environment |
-| `.env.production` | Production Node app/worker containers via `env_file`; production Compose interpolation | Always copied to the release directory as private `.env` |
+| `.env.production` | Production server/worker containers via `env_file`; production Compose interpolation | Copied as private `.env` when supplied, unless `--no-env` is selected |
 | `build.publicEnv` | Development container environment and production application build arguments | Public values can persist in generated output/image layers; baked browser values require a rebuild to change |
 | `.ship-secrets/NAME` selected by `build.secrets` | Production build command's temporary BuildKit environment | Not automatically copied or mounted at runtime |
 | `.ship-secrets/npmrc` selected by `build.npmrc` | Selected dependency install/prune/proxy steps | No production runtime registry mount |
 | Exported release `.env` | Release Compose interpolation and Node app/worker `env_file` | Private deployment artifact, including external connection credentials |
 
-`ship release` requires `.env.production`, including for an external-only or static
-project. Static production containers receive no generated env file or application
-environment, but their release directory still contains the copied `.env`. For a
-static-only app, keep that file free of unused server credentials. The archive
-folder is private even when its web assets are public.
+`ship release` requires `.env.production` when a configured service or
+framework requires production settings. Node and Bun containers read these
+settings at startup. Static Nginx containers receive only their own service
+configuration. The archive folder is private even when its web assets are
+public. Use `--no-env` when the destination supplies settings.
 
 Provide a separate runtime entry when a Node server also needs a public build
 value at startup; `build.publicEnv` supplies build steps and development containers.

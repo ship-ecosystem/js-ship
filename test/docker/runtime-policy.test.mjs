@@ -16,7 +16,7 @@ test('catalog Node images meet the policy and an old overridden base fails befor
     const image = IMAGES[`node${major}`];
     const version = await run(['docker', 'run', '--rm', '--entrypoint', 'node', image, '--version'], root, { capture: true });
     assert.equal(version.trim(), `v${minimum}`);
-    await run(['docker', 'run', '--rm', '--mount', `type=bind,source=${join(root, 'ship')},target=/run/ship,readonly`,
+    await run(['docker', 'run', '--rm', '--mount', `type=bind,source=${join(root, 'docker/ship')},target=/run/ship,readonly`,
       '--entrypoint', 'node', image, '/run/ship/check-runtime.mjs'], root);
   }
   await assert.rejects(run(['docker', 'build', '--target', 'base', '--build-arg', 'NODE_IMAGE=node:22.23.3-bookworm-slim',

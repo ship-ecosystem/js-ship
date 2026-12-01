@@ -27,7 +27,7 @@ test('doctor: effective overrides, project scope, endpoint precedence and privat
   await writeFile(join(root, 'docker-compose.override.yml'), override);
   await writeFile(join(root, 'compose.override.yaml'), 'invalid: [this ignored file must not be parsed');
   await run(['docker', 'run', '-d', '--name', container, '--label', `com.docker.compose.project=${name}`, '--label', 'com.docker.compose.service=helper', IMAGES.node24, 'node', '-e', 'setInterval(()=>{},1000)'], root, { capture: true });
-  const before = await readdir(join(root, 'ship'));
+  const before = await readdir(join(root, 'docker/ship'));
   const calls = [];
   const runner = async (args, cwd, options) => { calls.push(args); return run(args, cwd, { ...options, env }); };
   const report = await diagnoseProject(root, runner);
@@ -39,7 +39,7 @@ test('doctor: effective overrides, project scope, endpoint precedence and privat
   assert.ok(report.checks.some(c => c.name === 'compose-overrides'));
   assert.ok(calls.find(args => args[1] === 'ps').includes(`label=com.docker.compose.project=${name}`));
   assert.ok(!JSON.stringify(report).includes(marker));
-  assert.deepEqual(await readdir(join(root, 'ship')), before);
+  assert.deepEqual(await readdir(join(root, 'docker/ship')), before);
   assert.equal(await readFile(join(root, 'docker-compose.override.yml'), 'utf8'), override);
 
   // Real context metadata precedence, isolated from the user's Docker config.
@@ -65,5 +65,5 @@ test('doctor: effective overrides, project scope, endpoint precedence and privat
   assert.ok(broken.checks.some(c => c.name === 'development-compose' && c.status === 'error'));
   assert.ok(!JSON.stringify(broken).includes(marker));
   assert.ok(!calls.some(args => args[1] === 'ps'));
-  assert.deepEqual(await readdir(join(root, 'ship')), before);
+  assert.deepEqual(await readdir(join(root, 'docker/ship')), before);
 });

@@ -101,11 +101,11 @@ test('doctor separates Compose and daemon failures and never echoes raw stderr',
 test('doctor works with missing templates and never regenerates Compose or templates', async t => {
   const root = await fixture(t); await initProject(root, { database: 'mongodb' });
   await rm(join(root, 'docker/ship/mongodb/health.js'));
-  const before = await readdir(join(root, 'ship'));
+  const before = await readdir(join(root, 'docker/ship'));
   const report = await diagnoseProject(root, dockerRunner().runner);
   assert.equal(report.ok, false);
   assert.ok(report.checks.some(c => c.message.includes('mongodb/health.js is missing')));
-  assert.deepEqual(await readdir(join(root, 'ship')), before);
+  assert.deepEqual(await readdir(join(root, 'docker/ship')), before);
   assert.ok(report.checks.some(c => c.name === 'stack' && c.status === 'warning'));
 });
 test('doctor scopes container inspection and distinguishes unhealthy, restarting, stopped and orphan services', async t => {
