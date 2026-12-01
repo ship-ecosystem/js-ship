@@ -34,11 +34,16 @@ async function create(output, fixture = 'node') {
       manifest.dependencies = { react: '19.3.1' };
       manifest.devDependencies = { vite: '8.3.8' };
       await writeFile(join(root, 'package.json'), JSON.stringify(manifest));
+      await writeFile(join(root, 'index.html'), '<!doctype html><title>Unused index</title>\n');
       await writeFile(join(root, 'welcome.html'), `<!doctype html><title>Ship transfer</title><p>${probe}</p>\n`);
-      await writeFile(join(root, 'vite.config.mjs'), "export default { build: { rolldownOptions: { input: 'welcome.html' } } };\n");
+      await writeFile(join(root, 'vite.config.mjs'), "export default { build: { rolldownOptions: { input: ['index.html', 'welcome.html'] } } };\n");
       await run(['npm', 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], root);
     }
     await run([process.execPath, cli, 'init', '--no-interaction'], root);
+    if (fixture === 'static') {
+      const nginx = join(root, 'docker/ship/nginx.conf');
+      await writeFile(nginx, (await readFile(nginx, 'utf8')).replace('    location / {', '    location = / { return 404; }\n    location / {'));
+    }
     await run([process.execPath, cli, 'release', '--tag', 'transfer', '--no-env'], root);
     await cp(join(root, 'dist/ship/transfer'), output, { recursive: true });
     const problems = check(output);

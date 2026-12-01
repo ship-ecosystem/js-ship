@@ -77,7 +77,12 @@ try {
     assert.deepEqual(await response.json(), expected);
     assert.deepEqual(await (await responseFor('events', 4000)).json(), expected);
     run([...prefix, 'exec', '-T', 'app', 'node', '-e', 'if(process.getuid()===0)process.exit(1)']);
-  } else assert.ok((await response.text()).includes(proof.probe));
+  } else {
+    assert.ok((await response.text()).includes(proof.probe));
+    const home = await fetch(new URL('/', response.url), { signal: AbortSignal.timeout(1500) });
+    assert.equal(home.status, 404);
+    await home.body?.cancel();
+  }
   console.log('Transferred release verified without a build, registry pull, SDK installation or source checkout.');
 } finally {
   if (started) { try { run([...prefix, 'down', '--volumes', '--timeout', '5']); } catch {} }
