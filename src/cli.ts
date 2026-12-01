@@ -22,14 +22,10 @@ import { NODE_MINIMUMS } from "./images.js";
 import { nodeRuntimeProblem } from "./runtime-version.js";
 import { startupTimeout, waitForStack } from "./runtime.js";
 import { prepareDevelopmentRun } from "./development-run.js";
-import { detail, failure, heading, paint, success, table, terminalText, warning } from "./terminal.js";
+import { builtinAdapters } from "./adapters.js";
+import { detail, diagnostics, failure, heading, paint, success, table, terminalText } from "./terminal.js";
 
-const HELP = `JavaScript Ship ${VERSION}
-
-Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
-
-Project setup
-  init [--database PROVIDER|none] [--cache PROVIDER|none] [--force]
+const initUsage = `[--database PROVIDER|none] [--cache PROVIDER|none] [--force]
        [--framework NAME] [--package-manager npm|pnpm|yarn]
        [--package-manager-version VERSION] [--no-interaction]
        [--deployment node|static] [--runtime node|bun] [--angular-project NAME]
@@ -38,58 +34,77 @@ Project setup
        [--additional-service GROUP=PROVIDER:NAME ...] [--remove-instance NAME ...]
        [--process NAME=COMMAND ...] [--process-definition NAME=JSON ...]
        [--network NAME ... | --no-network]
-       [--publish-development SERVICE:PORT ... | none] [--publish-production SERVICE:PORT ... | none]
-       [--deploy-command COMMAND ...] [--silo-image standard|distroless] [--no-host-user]
-  package-manager TOOL[@VERSION] [--yes] [--force]  Switch/update the project tool
+       [--publish-development SERVICE:PORT ... | none]
+       [--publish-production SERVICE:PORT ... | none]
+       [--deploy-command COMMAND ...] [--silo-image standard|distroless] [--no-host-user]`;
 
-Development
-  up                         Build, start, wait for services and HTTP
-  run [--env NAME=value] [--] COMMAND...   Run a disposable setup container
-  down [--volumes]            Stop; --volumes also deletes persisted data
-  ps [OPTIONS] [SERVICE...]   List development containers and published ports
-  exec SERVICE COMMAND...    Execute in a running container
-  shell [SERVICE]            Open sh (defaults to app)
-  logs [SERVICE] [-f]         Show container logs
-  db [INSTANCE]              Open the selected database client
-  npm ARGUMENTS...           Run npm inside app (arguments passed unchanged)
-  pnpm ARGUMENTS...           Run pnpm inside a pnpm app
-  yarn ARGUMENTS...           Run Yarn inside a Yarn app
-  bun ARGUMENTS...            Run Bun inside a Bun app
-  test [-- ARGUMENTS...]     Run the selected browser test tool (after ship up)
-
-Diagnostics
-  check                      Check both Compose models and settings without Docker
-  config:test                Alias for check
-  doctor [--json]            Diagnose project/Docker/service issues with recovery hints
-
-Production
-  build [--no-cache]         Build project-owned production images
-  release --tag TAG [--no-env] [--force] Export a Docker-only release under dist/ship/TAG
-
-Adapters: generic, react, vue, angular, svelte, nestjs, fastify, expressjs, hono,
-          next, nuxt, sveltekit, astro, vitepress, tanstack-start, gatsby.
-Package managers: pinned npm, pnpm and Yarn 4 (node_modules). See docs/services.md for infrastructure and testing services.
-Init prompts in terminals; --no-interaction skips all questions.
-Deployment modes and verification status are documented in docs/frameworks.md.
-`;
-
-const knownCommands = new Set(["init", "up", "run", "down", "ps", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "bun", "check", "config:test", "doctor", "build", "release", "test", "package-manager"]);
+const helpGroups: Record<string, readonly (readonly [name: string, description: string, arguments?: string])[]> = {
+  "Project setup": [
+    ["init", "Configure your project and publish Docker files.", initUsage],
+    ["package-manager", "Switch or update the project's package manager.", "TOOL[@VERSION] [--yes] [--force]"],
+  ],
+  Development: [
+    ["up", "Build and start the development stack."],
+    ["run", "Run a command in a disposable setup container.", "[--env NAME=value] [--] COMMAND..."],
+    ["down", "Stop the stack. Use --volumes to remove its volumes.", "[--volumes]"],
+    ["ps", "List development containers and published ports.", "[OPTIONS] [SERVICE...]"],
+    ["exec", "Execute a command in a running container.", "SERVICE COMMAND..."],
+    ["shell", "Open a shell in a running container.", "[SERVICE]"],
+    ["logs", "Show or follow container logs.", "[SERVICE] [-f|--follow]"],
+    ["db", "Open the selected database client.", "[INSTANCE]"],
+    ["npm", "Run npm in the app container.", "ARGUMENTS..."],
+    ["pnpm", "Run pnpm in the app container.", "ARGUMENTS..."],
+    ["yarn", "Run Yarn in the app container.", "ARGUMENTS..."],
+    ["bun", "Run Bun in a Bun app container.", "ARGUMENTS..."],
+    ["test", "Run the configured browser test tool after ship up.", "[-- ARGUMENTS...]"],
+  ],
+  Troubleshooting: [
+    ["check", "Validate project files and both Compose models without Docker."],
+    ["doctor", "Inspect Docker and service health with recovery hints.", "[--json]"],
+  ],
+  Production: [
+    ["build", "Build the project's production images.", "[--no-cache]"],
+    ["release", "Export a portable Docker release under dist/ship/TAG.", "--tag TAG [--no-env] [--force]"],
+  ],
+  "Command-line tools": [
+    ["help", "List commands or show help for one command.", "[COMMAND]"],
+  ],
+};
+const helpByCommand = new Map(Object.values(helpGroups).flat().map(([name, description, args]) => [name, { description, args }]));
 const commandStyle = ["bold", "magentaBright"] satisfies Parameters<typeof paint>[0];
 
 function printHelp(command?: string): void {
-  const lines = HELP.split("\n");
-  if (!command) {
-    console.log(lines.map(line => {
-      if (/^(JavaScript Ship|Project setup$|Development$|Diagnostics$|Production$)/.test(line)) return paint(["bold", "cyan"], line);
-      return line.replace(/^  ([\w:-]+)/, (match, name: string) => knownCommands.has(name) ? `  ${paint(commandStyle, name)}` : match);
-    }).join("\n"));
+  const highlightFlags = (text: string) => text.replace(/--[a-z][a-z-]*|(?<![\w-])-[a-zA-Z]\b/g, flag => paint("cyanBright", flag));
+  const usage = paint(["bold", "cyan"], "Usage:");
+  if (command) {
+    const entry = helpByCommand.get(command);
+    if (!entry) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
+    console.log(`${usage} ship ${paint(commandStyle, command)}${entry.args ? ` ${highlightFlags(entry.args)}` : ""}\n\n${entry.description}`);
+    if (command === "init") {
+      heading("Framework adapters");
+      detail([...builtinAdapters.keys()].join(", "));
+    }
     return;
   }
-  if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
-  const start = lines.findIndex(line => line.trimStart().startsWith(`${command} `));
-  const usage = [paint(commandStyle, command) + lines[start]!.trimStart().slice(command.length), ...lines.slice(start + 1).filter((_, index, following) =>
-    following.slice(0, index + 1).every(line => line.startsWith("       ")))];
-  console.log(`${paint(["bold", "cyan"], "Usage:")} ship ${usage.join("\n")}`);
+  console.log(paint(["bold", "cyanBright"], `JavaScript Ship ${VERSION}`));
+  console.log(`\n${usage} ship [OPTIONS] COMMAND [arguments]`);
+  heading("Global options");
+  const globalOptions = [
+    ["--project-directory PATH", "Use the specified project directory."],
+    ["-v, --verbose", "Stream image build output."],
+    ["-V, --version", "Show the installed version."],
+    ["-h, --help", "Show command help."],
+  ] as const;
+  for (const [flags, description] of globalOptions) {
+    console.log(`  ${highlightFlags(flags.padEnd(26))}${description}`);
+  }
+  const width = Math.max(...[...helpByCommand.keys()].map(name => name.length));
+  for (const [group, commands] of Object.entries(helpGroups)) {
+    heading(group);
+    for (const [name, description] of commands) {
+      console.log(`  ${paint(commandStyle, name)}${" ".repeat(width - name.length + 2)}${highlightFlags(description)}`);
+    }
+  }
 }
 
 function options(args: string[], definitions: Record<string, { type: "string" | "boolean"; multiple?: boolean }>): Record<string, string | string[] | boolean | undefined> {
@@ -117,7 +132,7 @@ async function main(argv: string[]): Promise<void> {
     printHelp(args[0]); return;
   }
   if (["--version", "-V"].includes(command)) { console.log(VERSION); return; }
-  if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
+  if (!helpByCommand.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
   if (args.length === 1 && ["--help", "-h"].includes(args[0]!) && !["npm", "pnpm", "yarn", "bun"].includes(command)) {
     printHelp(command); return;
   }
@@ -217,19 +232,37 @@ async function main(argv: string[]): Promise<void> {
     detail("Review and commit the manifest and lockfile changes, then run \`ship up\` to rebuild the development image.");
     return;
   }
-  const registry = await loadExtensions(root, (await readConfig(root)).extensions);
-  const config = await loadProject(root, registry);
-  const app = config.serviceNames.app ?? "app";
-  if (command === "check" || command === "config:test") {
+  const load = async () => {
+    const registry = await loadExtensions(root, (await readConfig(root)).extensions);
+    return { registry, config: await loadProject(root, registry) };
+  };
+  if (command === "check") {
     noArgs(args);
     heading("Ship configuration check");
-    await buildProjectCompose(config, root, "development", "local", registry);
-    const model = await buildProjectCompose(config, root, "production", "local", registry);
-    const problems = [...await adapterProductionProblems(config, root, registry), ...await productionProblems(model, root), ...await buildContextProblems(root), ...await buildSecretProblems(config, root)];
-    for (const message of await productionWarnings(config, root)) warning(message);
-    if (problems.length) throw new ConfigError(problems);
-    success("Configuration, project files and development/production models are valid."); return;
+    let problems: readonly string[];
+    let warnings: string[] = [];
+    try {
+      const { config, registry } = await load();
+      await buildProjectCompose(config, root, "development", "local", registry);
+      const model = await buildProjectCompose(config, root, "production", "local", registry);
+      problems = [...await adapterProductionProblems(config, root, registry), ...await productionProblems(model, root), ...await buildContextProblems(root), ...await buildSecretProblems(config, root)];
+      warnings = await productionWarnings(config, root);
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      problems = error.problems;
+    }
+    diagnostics("Problems", problems);
+    diagnostics("Warnings", warnings);
+    if (problems.length) {
+      failure(`${problems.length} problem${problems.length === 1 ? "" : "s"} found.`);
+      process.exitCode = 1;
+      return;
+    }
+    success("Configuration, project files and both Compose models are valid.");
+    return;
   }
+  const { registry, config } = await load();
+  const app = config.serviceNames.app ?? "app";
   if (command === "build") {
     const opts = options(args, { "no-cache": { type: "boolean" } });
     const model = await buildProduction(root, config, run, "local", { noCache: opts["no-cache"] === true, registry, verbose });
@@ -347,8 +380,7 @@ async function main(argv: string[]): Promise<void> {
 
 main(process.argv.slice(2)).catch((error: unknown) => {
   if (error instanceof ConfigError && error.problems.length > 1) {
-    heading("Problems", process.stderr);
-    for (const problem of error.problems) detail(`- ${problem}`, process.stderr);
+    diagnostics("Problems", error.problems);
     failure(`${error.problems.length} problems found.`);
   } else failure(error instanceof Error ? error.message : String(error));
   process.exitCode = error instanceof ProcessError ? error.exitCode : 1;

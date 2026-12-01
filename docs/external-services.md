@@ -130,7 +130,7 @@ build networking remains application-specific.
 
 ## Verify the actual connection
 
-`ship config:test` validates Ship's project/configuration and selected built-in
+`ship check` validates Ship's project/configuration and selected built-in
 credential requirements. `doctor` inspects project-owned development containers.
 `ship up` waits for local selected services and an HTTP response. None of these
 proves that an external URL is valid or that its database is reachable.

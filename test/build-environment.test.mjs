@@ -48,7 +48,7 @@ test('context protections and required secret checks fail before Docker; public 
   assert.deepEqual(await buildContextProblems(root), []);
   assert.match(await readFile(join(root, '.gitignore'), 'utf8'), /\.ship-secrets\//);
   assert.equal((await buildSecretProblems(cfg, root)).length, 2);
-  await assert.rejects(run([process.execPath, resolve('dist/cli.js'), '--project-directory', root, 'config:test'], root, { capture: true }), /Required secret file/);
+  await assert.rejects(run([process.execPath, resolve('dist/cli.js'), '--project-directory', root, 'check'], root, { capture: true }), /Required secret file/);
   await assert.rejects(buildProduction(root, cfg, async () => { throw new Error('Docker must not run'); }), /Required secret file/);
   await mkdir(join(root, '.ship-secrets'));
   await writeFile(join(root, '.ship-secrets/npmrc'), 'registry=https://registry.npmjs.org/');

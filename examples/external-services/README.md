@@ -39,7 +39,7 @@ application values. It is required for a portable release, even if there are no
 managed databases:
 
 ```sh
-ship config:test
+ship check
 ship release --tag external-test
 ```
 
@@ -51,7 +51,7 @@ sufficient; the SDK and original sources are not required. The release contains
 credentials and must remain private. Provider data and provider services are not
 exported or provisioned by this release.
 
-`ship up`, `config:test` and `doctor` do not establish external database readiness.
+`ship up`, `check` and `doctor` do not establish external database readiness.
 Use the probe from the actual destination network before serving traffic, then
 implement application-specific retries, pooling and failure handling. An optional
 `externalNetwork` in ship.json can join an existing Docker network for private

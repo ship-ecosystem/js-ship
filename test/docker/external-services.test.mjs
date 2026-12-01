@@ -65,7 +65,7 @@ test('external PostgreSQL/Redis/MongoDB URLs reach dev, workers and source-free 
   await writeFile(join(root, '.env'), devEnv, { mode: 0o600 });
   await writeFile(join(root, '.env.production'), prodEnv, { mode: 0o600 });
   await ship(['init', '--no-interaction']); cfg = await readConfig(root);
-  await ship(['config:test']); await ship(['up']);
+  await ship(['check']); await ship(['up']);
   const success = output => { for (const backend of ['postgres', 'redis', 'mongodb']) assert.match(output, new RegExp(`${backend}: OK`)); };
   success(await ship(['npm', 'run', 'check:connections']));
   await ship(['exec', 'app', 'node', '-e', "if(process.env.APP_STAGE!=='development'||process.env.SHIP_HOST_ONLY_VALUE||process.env.MONGODB_HOST||new URL(process.env.MONGODB_URI).searchParams.has('directConnection'))process.exit(1)"]);

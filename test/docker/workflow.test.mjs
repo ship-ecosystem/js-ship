@@ -36,7 +36,7 @@ test('generic Node development, database shell and source-free production releas
   await writeFile(join(root, 'ship.json'), JSON.stringify(data));
   cfg = parseConfig(data, root);
   await writeFile(join(root, '.env.production'), `DB_PASSWORD=${randomBytes(24).toString('hex')}\n`);
-  await ship(['config:test']);
+  await ship(['check']);
   await rm(join(root, 'ship'));
   await rename(join(root, 'docker/ship'), join(root, 'ship'));
   const oldDockerfile = join(root, 'ship/Dockerfile');

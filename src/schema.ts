@@ -22,7 +22,7 @@ export function createConfigSchema(registry?: ExtensionRegistry): Record<string,
   return {
   $schema: "http://json-schema.org/draft-07/schema#",
   title: "JavaScript Ship configuration",
-  description: "Docker development environments and portable production releases. Run ship config:test for project-aware checks.",
+  description: "Docker development environments and portable production releases. Run ship check for project-aware checks.",
   ...closed({
     $schema: { type: "string", minLength: 1, pattern: "\\S", description: "Editor schema path or URL. Ship never fetches this value at runtime." },
     extensions: { type: "array", uniqueItems: true, default: [], items: { type: "string", allOf: [

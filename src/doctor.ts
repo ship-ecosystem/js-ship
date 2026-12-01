@@ -67,7 +67,7 @@ export async function inspectProject(root: string, runner: Runner, environment: 
     try {
       if (!await exists(resolve(root, "package.json"))) add("project", "error", "package.json is missing.", "Use --project-directory PATH to select the application or workspace root containing package.json.");
       config = await readConfig(root);
-    } catch { add("project", "error", "Cannot read a valid ship.json or project files.", "Run ship init, or correct JSON syntax/file permissions and run ship config:test."); }
+    } catch { add("project", "error", "Cannot read a valid ship.json or project files.", "Run ship init, or correct JSON syntax/file permissions and run ship check."); }
   }
   if (config) {
     project.push(["Name", config.name], ["Framework", config.framework], ["Node.js image", config.node],
@@ -78,13 +78,13 @@ export async function inspectProject(root: string, runner: Runner, environment: 
         ...await projectProblems(config, root, registry), ...await templateProblems(config, root, registry),
         ...await buildContextProblems(root), ...await buildSecretProblems(config, root, true), ...await generatedFileProblems(config, root, registry),
       ];
-      for (const problem of new Set(problems)) add("project", "error", problem, "Correct project files and rerun ship init or ship config:test. --force replaces edited templates; use it deliberately.");
+      for (const problem of new Set(problems)) add("project", "error", problem, "Correct project files and rerun ship init or ship check. --force replaces edited templates; use it deliberately.");
       model = await buildProjectCompose(config, root, "development", "local", registry);
       if (!problems.length) add("project", "ok", "Ship development settings and generated template files passed validation.");
     } catch (error) {
       propagateCancellation(error);
       const messages = error instanceof ConfigError ? error.problems.map(message => message.startsWith("Cannot read ") ? "A project file could not be read; check JSON syntax and file permissions." : message) : ["Project or extension validation could not complete."];
-      for (const message of messages) add("project", "error", message, "Check package.json, ship.json and extensions; run ship config:test for validation.");
+      for (const message of messages) add("project", "error", message, "Check package.json, ship.json and extensions; run ship check for validation.");
     }
   }
   let docker = false, daemon = false, compose = false;

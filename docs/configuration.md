@@ -40,7 +40,7 @@ Extension projects receive a generated schema with their registered choices; see
 Editor validation checks the document, not the project filesystem. Always run:
 
 ```sh
-ship config:test
+ship check
 ```
 
 The CLI additionally checks framework deployment compatibility, package scripts,

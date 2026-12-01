@@ -103,12 +103,27 @@ test('help colors command names only when terminal colors are enabled', skipPty,
  const plain = await probe(cwd, { command: '--help', noColor: true });
  const usage = await probe(cwd, { command: 'help', args: ['logs'] });
  for (const result of [rich, plain, usage]) assert.equal(result.exit, 0);
- for (const command of ['init', 'package-manager', 'logs', 'config:test', 'release']) {
+ for (const command of ['init', 'package-manager', 'logs', 'check', 'release']) {
   assert.ok(rich.output.includes(`\x1b[1m\x1b[95m${command}\x1b[39m`), command);
  }
  assert.match(usage.output, /ship \x1b\[1m\x1b\[95mlogs/);
+ assert.match(usage.output, /\x1b\[96m--follow/);
+ assert.doesNotMatch(plain.output, /config:test/);
  assert.doesNotMatch(plain.output, /\x1b\[/);
  assert.equal(stripVTControlCharacters(rich.output), plain.output);
  const piped = await run([process.execPath, resolve('dist/cli.js'), '--help'], cwd, { capture: true });
  assert.equal(piped, plain.output.replaceAll('\r', ''));
+});
+
+test('check groups a project error and the old alias is unavailable', skipPty, async t => {
+ const root = await mkdtemp(join(tmpdir(), 'ship-terminal-check-'));
+ t.after(() => rm(root, { recursive: true, force: true }));
+ const check = await probe(root, { command: 'check' });
+ assert.equal(check.exit, 1);
+ assert.match(check.output, /Ship configuration check/);
+ assert.match(check.output, /\x1b\[1m\x1b\[91mProblems/);
+ assert.match(check.output, /1 problem found/);
+ const alias = await probe(root, { command: 'config:test' });
+ assert.equal(alias.exit, 1);
+ assert.match(alias.output, /Unknown command config:test/);
 });

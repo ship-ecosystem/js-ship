@@ -112,7 +112,7 @@ in the project, run `./ship up` or `node ship up` on Windows.
 | `ship package-manager TOOL[@VERSION] [--yes] [--force]` | Switch or update the pinned tool from a disposable development container |
 | `ship test [-- ARGUMENTS...]` | Run the selected browser testing tool after `ship up` |
 | `ship ps [OPTIONS] [SERVICE...]` | Show development containers and their published ports |
-| `ship check` | Validate project, templates, both Compose models and production credentials without Docker. `config:test` is an alias |
+| `ship check` | Validate project, templates, both Compose models and production credentials without Docker. |
 | `ship doctor [--json]` | Diagnose Docker/Compose, effective configuration and service state without changing the project |
 | `ship build [--no-cache]` | Build every unique project-owned production image |
 | `ship release --tag TAG [--no-env] [--force]` | Build the production images and assemble the portable release |
@@ -252,7 +252,7 @@ PostgreSQL uses `DB_DATABASE`/`DB_USERNAME`; additional provider settings are do
 The local editor profile is generated from supported JS capabilities; unmodified
 canonical schema copies are also bundled. JavaScript properties are registered in
 the local shared-spec checkout and await publication there. Editor hints never
-replace `ship config:test`. See [configuration](docs/configuration.md).
+replace `ship check`. See [configuration](docs/configuration.md).
 
 Workspaces select `workspace.app` and ordered `buildDependencies` paths at the
 repository root. Root lockfile authority is preserved. See [workspaces](docs/workspaces.md)
@@ -270,7 +270,7 @@ Keep an explicit stable `name` in ship.json. Create `.env.production` from the g
 with real credentials and run:
 
 ```sh
-ship config:test
+ship check
 ship build
 ship release --tag v1.0.0
 # To provision secrets separately on the destination:

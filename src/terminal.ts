@@ -37,6 +37,15 @@ export function failure(message: string): void {
   console.error(`${paint(["bold", "red"], "ship:", process.stderr)} ${message}`);
 }
 
+export function diagnostics(title: "Problems" | "Warnings", messages: readonly string[]): void {
+  if (!messages.length) return;
+  const stream = process.stderr;
+  const color = title === "Problems" ? "redBright" : "yellowBright";
+  stream.write(`\n${paint(["bold", color], title, stream)}\n`);
+  const bullet = paint(color, "-", stream);
+  for (const message of messages) stream.write(`  ${bullet} ${message.split("\n").map(terminalText).join("\n    ")}\n`);
+}
+
 const statusStyles: Readonly<Partial<Record<string, Style>>> = {
   OK: "green", WARNING: "yellow", ERROR: "red",
   Added: ["bold", "greenBright"], Updated: ["bold", "yellowBright"], Removed: ["bold", "redBright"], Unchanged: "dim",

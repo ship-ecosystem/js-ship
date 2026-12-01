@@ -1,7 +1,7 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "JavaScript Ship configuration",
-  "description": "Docker development environments and portable production releases. Run ship config:test for project-aware checks.",
+  "description": "Docker development environments and portable production releases. Run ship check for project-aware checks.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -623,7 +623,6 @@
             "shell",
             "logs",
             "db",
-            "config:test",
             "doctor",
             "build",
             "release",

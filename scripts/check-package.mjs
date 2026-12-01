@@ -44,7 +44,7 @@ try {
   await cp(join(root, 'examples/node'), app, { recursive: true });
   run([cli, '--project-directory', app, 'init', '--database', 'mongodb', '--no-interaction'], consumer);
   await writeFile(join(app, '.env.production'), 'MONGODB_PASSWORD=package-check-app\nMONGODB_ROOT_PASSWORD=package-check-admin\n', { mode: 0o600 });
-  run([cli, '--project-directory', app, 'config:test'], consumer);
+  run([cli, '--project-directory', app, 'check'], consumer);
   const doctor = spawnSync(process.execPath, [cli, '--project-directory', app, 'doctor', '--json'], { cwd: consumer, encoding: 'utf8', env: process.env });
   assert.ok([0, 1].includes(doctor.status)); assert.equal(doctor.stderr, '');
   const diagnostics = JSON.parse(doctor.stdout);
@@ -58,13 +58,13 @@ try {
     dependencies: { gatsby: '5.16.1' }, scripts: { dev: 'gatsby develop', build: 'gatsby build' } }));
   await writeFile(join(site, 'package-lock.json'), '{}');
   run([cli, '--project-directory', site, 'init', '--no-interaction'], consumer);
-  run([cli, '--project-directory', site, 'config:test'], consumer);
+  run([cli, '--project-directory', site, 'check'], consumer);
   await mkdir(join(workspace, 'apps/api'), { recursive: true });
   await writeFile(join(workspace, 'package.json'), JSON.stringify({ private: true, workspaces: ['apps/*'], packageManager: 'npm@12.2.2' }));
   await writeFile(join(workspace, 'package-lock.json'), '{}');
   await cp(join(root, 'examples/node/package.json'), join(workspace, 'apps/api/package.json'));
   run([cli, '--project-directory', workspace, 'init', '--workspace', 'apps/api', '--no-interaction'], consumer);
-  run([cli, '--project-directory', workspace, 'config:test'], consumer);
+  run([cli, '--project-directory', workspace, 'check'], consumer);
   const yarn = join(work, 'yarn');
   await cp(join(root, 'examples/node'), yarn, { recursive: true });
   await rm(join(yarn, 'package-lock.json'));
@@ -73,7 +73,7 @@ try {
   await writeFile(join(yarn, 'yarn.lock'), '__metadata:\n  version: 8\n');
   await writeFile(join(yarn, '.yarnrc.yml'), 'nodeLinker: node-modules\n');
   run([cli, '--project-directory', yarn, 'init', '--no-interaction'], consumer);
-  run([cli, '--project-directory', yarn, 'config:test'], consumer);
+  run([cli, '--project-directory', yarn, 'check'], consumer);
   assert.equal(JSON.parse(await readFile(join(yarn, 'ship.json'), 'utf8')).packageManager, 'yarn');
   const custom = join(consumer, 'custom');
   await cp(join(root, 'examples/node'), custom, { recursive: true });
@@ -83,7 +83,7 @@ export default { apiVersion: 1, name: 'installed', version: '1.0.0',
   templates: { 'notes.txt': 'installed extension template' } };`);
   await writeFile(join(custom, 'ship.json'), JSON.stringify({ extensions: ['ship.extensions.mjs'], framework: 'installed-node' }));
   run([cli, '--project-directory', custom, 'init', '--no-interaction'], consumer);
-  run([cli, '--project-directory', custom, 'config:test'], consumer);
+  run([cli, '--project-directory', custom, 'check'], consumer);
   assert.equal(run([join(custom, 'ship'), '--version'], consumer).trim(), pkg.version);
   assert.equal(await readFile(join(custom, 'docker/ship/extensions/installed/notes.txt'), 'utf8'), 'installed extension template');
   await writeFile(join(consumer, 'extension.mts'), `import { builtinAdapters, createRegistry, type ShipExtension } from ${JSON.stringify(pkg.name)};

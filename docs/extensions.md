@@ -49,7 +49,7 @@ export default {
 };
 ```
 
-Run `ship init` (or `ship init --framework example-node`) and `ship config:test`.
+Run `ship init` (or `ship init --framework example-node`) and `ship check`.
 For existing templates, review edits and use `ship init --force`. Current templates
 use format 9. The example's notes appear at `docker/ship/extensions/example/notes.txt`.
 Use `serviceNames` to rename existing services; an extension is not necessary for
@@ -198,7 +198,7 @@ resolved workspace paths). Prefer the asynchronous helper for CLI-like usage.
 ## Host-code trust boundary
 
 Extensions execute with the host process's filesystem, environment and network
-access, including during `init` and `config:test`. Entry-path containment is not
+access, including during `init` and `check`. Entry-path containment is not
 a sandbox; transitive imports follow Node rules. Load only trusted extensions and
 review project configuration before running project commands. `--help` and
 `--version` do not load project extensions. API v1 supplies planning/data hooks,

@@ -40,7 +40,7 @@ templates:{'Dockerfile':${JSON.stringify(`FROM ${IMAGES.redis}\nCOPY docker/ship
     services: { cache: 'example-redis' }, serviceNames: { 'example-redis': 'cache' }, additionalServices: [{ group: 'cache', service: 'example-redis', name: 'analytics' }] }));
   await writeFile(join(root, '.env.production'), 'EXTENSION_RUNTIME=production-only\n');
   await ship(['init', '--no-interaction']);
-  await ship(['config:test']);
+  await ship(['check']);
   const cfg = await readConfig(root);
   dev = await composePrefix(root, cfg, 'development');
   await run([...dev.prefix, 'config', '--quiet'], root);
