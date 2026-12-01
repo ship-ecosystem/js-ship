@@ -59,11 +59,11 @@ try {
     run(['sh', 'deploy-commands.sh']);
   }
   run([...prefix, 'up', '-d', '--no-build', '--pull', 'never', '--wait']);
-  async function responseFor(service, containerPort) {
+  async function responseFor(service, containerPort, path = '/') {
     const port = Number(run([...prefix, 'port', service, String(containerPort)], true).trim().split(/\r?\n/)[0].split(':').at(-1));
     for (let attempt = 0; attempt < 120; attempt++) {
       try {
-        const response = await fetch(`http://127.0.0.1:${port}`, { signal: AbortSignal.timeout(1500) });
+        const response = await fetch(`http://127.0.0.1:${port}${path}`, { signal: AbortSignal.timeout(1500) });
         if (response.status === 200) return response;
         await response.body?.cancel();
       } catch { /* the host port can take longer than the internal health probe */ }
@@ -71,7 +71,7 @@ try {
     }
     throw new Error(`No successful HTTP response from ${service}`);
   }
-  const response = await responseFor('app', node ? 3000 : 8080);
+  const response = await responseFor('app', node ? 3000 : 8080, node ? '/' : '/welcome.html');
   if (node) {
     const expected = { message: 'Ship transfer verified', environment: 'production', probe: proof.probe };
     assert.deepEqual(await response.json(), expected);

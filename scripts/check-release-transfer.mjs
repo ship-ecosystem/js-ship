@@ -34,7 +34,8 @@ async function create(output, fixture = 'node') {
       manifest.dependencies = { react: '19.3.1' };
       manifest.devDependencies = { vite: '8.3.8' };
       await writeFile(join(root, 'package.json'), JSON.stringify(manifest));
-      await writeFile(join(root, 'index.html'), `<!doctype html><title>Ship transfer</title><p>${probe}</p>\n`);
+      await writeFile(join(root, 'welcome.html'), `<!doctype html><title>Ship transfer</title><p>${probe}</p>\n`);
+      await writeFile(join(root, 'vite.config.mjs'), "export default { build: { rolldownOptions: { input: 'welcome.html' } } };\n");
       await run(['npm', 'install', '--package-lock-only', '--ignore-scripts', '--no-audit', '--no-fund'], root);
     }
     await run([process.execPath, cli, 'init', '--no-interaction'], root);
