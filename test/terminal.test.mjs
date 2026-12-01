@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cp, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { stripVTControlCharacters } from 'node:util';
@@ -48,31 +48,39 @@ const skipPty = { skip: process.platform !== 'linux' || process.env.SHIP_RESTRIC
 const probe = async (root, settings) => JSON.parse(await run([
  'python', '-c', ptyProbe, process.execPath, root, resolve('dist/cli.js'), JSON.stringify(settings),
 ], root, { capture: true }));
+const footerLine = (width, text) => `\x1b[40;1H\x1b[2K${' '.repeat(Math.floor((width - text.length) / 2))}\x1b[2m${text}`;
 
-test('rich terminal supports back/cancel and restores the alternate screen without project writes', skipPty, async t => {
+test('Ctrl+U goes back without a menu option and Ctrl+C cancels without project writes', skipPty, async t => {
  const root = await mkdtemp(join(tmpdir(), 'ship-terminal-')); t.after(() => rm(root, { recursive: true, force: true }));
  await cp(resolve('examples/node'), root, { recursive: true });
  const before = await readdir(root);
- const result = await probe(root, { answers: [['Application name', '\r'], ['Framework', '\x15'], ['Application name', '\x03']] });
- assert.equal(result.exit, 130);
- assert.match(result.output, /\x1b\[\?1049h.*\x1b\[\?1049l/s);
+ for (const noColor of [false, true]) {
+  const result = await probe(root, { noColor, answers: [['Application name', '\r'], ['Framework', '\x15'], ['Application name', '\x03']] });
+  assert.equal(result.exit, 130);
+  assert.doesNotMatch(result.output, /← Back/);
+  if (!noColor) {
+   assert.match(result.output, /\x1b\[\?1049h.*\x1b\[r\x1b\[\?25h\x1b\[\?1049l/s);
+   assert.ok(result.output.includes(footerLine(120, '↑↓ Move · Enter Continue · Ctrl+U Back · Ctrl+C Cancel')));
+  }
+ }
  assert.deepEqual(await readdir(root), before);
 });
 
 test('init renders a review and a persistent, redacted summary in rich and plain terminals', skipPty, async t => {
- const args = ['--name', 'ship-terminal', '--database', 'postgres', '--cache', 'none', '--no-network', '--node', '24',
+ const args = ['--name', 'ship-terminal', '--database', 'postgres', '--cache', 'none', '--node', '24',
   '--package-manager', 'npm', '--package-manager-version', '12.2.2', '--runtime', 'node', '--deployment', 'node',
   '--publish-development', 'app:3000', '--publish-production', 'none'];
  for (const { noColor, width } of [{ noColor: false, width: 100 }, { noColor: false, width: 44 }, { noColor: true, width: 44 }]) {
   const root = await mkdtemp(join(tmpdir(), 'ship-terminal-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   await cp(resolve('examples/node'), root, { recursive: true });
+  await writeFile(join(root, 'ship.json'), JSON.stringify({ externalNetwork: 'previous-network' }));
   await writeFile(join(root, '.env'), 'DB_HOST=old-db\nDB_PASSWORD=private-development-value\nCUSTOM_URL=https://user:private-url-value@example.test/\n');
   await writeFile(join(root, '.env.production'), 'CYPRESS_BASE_URL=https://private-removed-value.example.test/\n');
-  const prompts = ['Framework', 'Service categories', 'Add a named service instance?', 'Add a custom production process?',
-   'Compose service name for app', 'Compose service name for postgres'];
+  const prompts = ['Framework', 'Service categories', 'Add a named service instance?', 'External networks',
+   'Add a custom production process?', 'Compose service name for app', 'Compose service name for postgres'];
   const result = await probe(root, { args, width, noColor, answers: [
-   ...prompts.map(label => [label, '\r']),
+   ...prompts.map(label => [label, label === 'External networks' ? '\x01\x0b\r' : '\r']),
    ['Write ship.json and generated files?', noColor ? 'yes\r' : '\x1b[A\r'],
   ] });
   assert.equal(result.exit, 0, stripVTControlCharacters(result.output));
@@ -82,9 +90,13 @@ test('init renders a review and a persistent, redacted summary in rich and plain
   const output = stripVTControlCharacters(result.output);
   assert.match(output, /Generic Node\.js application/);
   assert.match(output, /Review setup/);
+  assert.doesNotMatch(output, /\bNone\b|← Back/);
+  assert.equal(JSON.parse(await readFile(join(root, 'ship.json'), 'utf8')).externalNetwork, undefined);
   assert.doesNotMatch(output, /private-(development|url|removed)-value/);
   const summary = noColor ? result.output : result.output.slice(screenEnd);
   if (!noColor) {
+   const guide = width === 100 ? '↑↓ Move · Space Toggle · Enter Continue · Ctrl+U Back · Ctrl+C Cancel' : 'Ctrl+U Back · Ctrl+C Cancel';
+   assert.ok(result.output.includes(footerLine(width, guide)));
    assert.match(summary, /\x1b\[1m\x1b\[96mAPP_PORT/);
    assert.match(summary, /\x1b\[1m\x1b\[92mAdded/);
    assert.match(summary, /\x1b\[1m\x1b\[93mDB_HOST/);

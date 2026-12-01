@@ -6,9 +6,12 @@ Run `ship init` from an application or workspace root containing package.json.
 When stdin and stdout are terminals and CI mode is not enabled, Ship asks for
 choices not already supplied as flags. Rich terminals use pinned `@clack/prompts`
 with arrow-key selections, service category checkboxes and inline validation.
-Ctrl+U goes to the previous logical question; changing a choice recomputes later
-branches. Dumb/no-color terminals use numbered questions and `:back`. It discovers workspace packages before
-framework detection and shows defaults from existing configuration and manifests.
+The keyboard guide is centered along the bottom of the screen. Ctrl+U goes back
+one question, and changing a choice recomputes later branches. Plain terminals
+use numbered choices, with `:back` available when the terminal cannot report
+Ctrl+U. Empty optional fields and selections are shown blank. Ship discovers
+workspace packages before framework detection and shows defaults from existing
+configuration and manifests.
 
 | Choice | Equivalent flag |
 | --- | --- |

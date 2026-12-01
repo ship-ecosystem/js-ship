@@ -20,7 +20,7 @@ import { DOCKER_DIRECTORY, dockerDirectory } from "./layout.js";
 import { deploymentLabels, frameworkLabel, runtimeLabels, serviceGroupLabel, serviceGroups, setupRows } from "./init-summary.js";
 import type { table } from "./terminal.js";
 
-export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; choiceLabels?: Readonly<Record<string, string>>; hint?: string; multiple?: boolean; validate?: (value: string) => boolean }
+export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; choiceLabels?: Readonly<Record<string, string>>; hint?: string; emptyValue?: string; multiple?: boolean; validate?: (value: string) => boolean }
 export type AskInit = (question: InitQuestion) => Promise<string>;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown, fallback = ""): string => typeof value === "string" ? value : fallback;
@@ -35,7 +35,7 @@ export async function interactiveInitOptions(root: string, supplied: InitOptions
 async function collectInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void, review: typeof table): Promise<InitOptions> {
   const options = { ...supplied };
   const choose = async (key: string, label: string, fallback: string, choices?: readonly string[], valid?: (value: string) => boolean,
-    presentation?: Pick<InitQuestion, "choiceLabels" | "hint">): Promise<string> => {
+    presentation?: Pick<InitQuestion, "choiceLabels" | "hint" | "emptyValue">): Promise<string> => {
     for (;;) {
       const answer = (await ask({ key, label, defaultValue: fallback, ...(choices ? { choices } : {}), ...(valid ? { validate: valid } : {}), ...presentation })).trim() || fallback;
       if ((!choices || choices.includes(answer)) && (!valid || valid(answer))) return answer;
@@ -89,7 +89,7 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
     (declared?.name === options.packageManager ? declared.version : options.packageManager === "npm" ? DEFAULT_NPM_VERSION : ""), undefined,
     value => EXACT_VERSION.test(value));
   const existingServices = object(raw.services) ? raw.services as Record<string, string> : {};
-  const providerLabels = { ...Object.fromEntries([...registry.services].map(([key, provider]) => [key, provider.label])), none: "None" };
+  const providerLabels = Object.fromEntries([...registry.services].map(([key, provider]) => [key, provider.label]));
   const groups = [...new Set([...registry.services.values()].map(s => s.group))];
   const availableGroups = groups.filter(group => !Object.hasOwn(supplied.services ?? {}, group) && !((group === "database" || group === "cache") && supplied[group] !== undefined));
   for (let attempt = 0; ; attempt++) {
@@ -136,7 +136,8 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   if (options.siloImage === undefined && (options.services.storage === "silo" || options.additionalServices.some(s => s.service === "silo"))) options.siloImage = await choose("siloImage", "Silo image variant", text(raw.siloImage, "standard"), ["standard", "distroless"]);
   if (options.externalNetwork === undefined) {
     const previous = Array.isArray(raw.externalNetwork) ? raw.externalNetwork.join(",") : text(raw.externalNetwork);
-    const networks = await choose("externalNetwork", "External networks (comma-separated; none to clear)", previous || "none", undefined, v => v === "none" || v.split(",").every(n => NETWORK_NAME.test(n.trim())));
+    const networks = await choose("externalNetwork", "External networks (comma-separated)", previous || "none", undefined,
+      v => v === "none" || v.split(",").every(n => NETWORK_NAME.test(n.trim())), { emptyValue: "none" });
     options.externalNetwork = networks === "none" ? null : [...new Set(networks.split(",").map(v => v.trim()))];
   }
   options.processes = options.processes ?? (object(raw.processes) ? raw.processes as import("./contracts.js").ShipConfig["processes"] : {});
@@ -158,13 +159,16 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
       const n = Object.keys(options.processes).length;
       const name = await choose(`processName${n}`, "Process name", "", undefined, v => NAME.test(v) && !RESERVED.has(v) && !Object.hasOwn(options.processes!, v));
       const command = await choose(`processCommand${n}`, "Process shell command", "", undefined, v => !!v.trim());
-      const port = await choose(`processPort${n}`, "HTTP port (none for a worker)", "none", undefined, v => v === "none" || /^\d+$/.test(v) && Number(v) > 0 && Number(v) <= 65535);
-      const healthcheck = await choose(`processCheck${n}`, "Health command (none when unknown)", "none");
+      const port = await choose(`processPort${n}`, "HTTP port (blank for a worker)", "none", undefined,
+        v => v === "none" || /^\d+$/.test(v) && Number(v) > 0 && Number(v) <= 65535, { emptyValue: "none" });
+      const healthcheck = await choose(`processCheck${n}`, "Health command (optional)", "none", undefined, undefined, { emptyValue: "none" });
       let http: import("./contracts.js").HttpEndpoint | undefined;
       if (port !== "none") {
         const role = await choose(`processRole${n}`, "HTTP role", "site", ["site", "websocket", "dashboard"]);
-        const health = await choose(`processHealth${n}`, "HTTP healthy path (none when unknown)", "none", undefined, v => v === "none" || v.startsWith("/"));
-        const urlSetting = await choose(`processUrl${n}`, "Public URL setting name (none when unknown)", "none", undefined, v => v === "none" || /^[A-Za-z_][A-Za-z0-9_]*$/.test(v));
+        const health = await choose(`processHealth${n}`, "HTTP healthy path (optional)", "none", undefined,
+          v => v === "none" || v.startsWith("/"), { emptyValue: "none" });
+        const urlSetting = await choose(`processUrl${n}`, "Public URL setting name (optional)", "none", undefined,
+          v => v === "none" || /^[A-Za-z_][A-Za-z0-9_]*$/.test(v), { emptyValue: "none" });
         http = { port: Number(port), role, health: health === "none" ? null : health, urlSetting: urlSetting === "none" ? null : urlSetting };
       }
       options.processes = { ...options.processes, [name]: { command, ...(http ? { http } : {}), ...(healthcheck === "none" ? {} : { healthcheck }) } };
@@ -246,8 +250,8 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const { config } = await planInitProject(root, options, registry);
   const rows = setupRows(config, registry);
   if (config.portPublishing) {
-    rows.push(["Development host ports", config.portPublishing.development.join(", ") || "None"]);
-    rows.push(["Production host ports", config.portPublishing.production.join(", ") || "None"]);
+    rows.push(["Development host ports", config.portPublishing.development.join(", ")]);
+    rows.push(["Production host ports", config.portPublishing.production.join(", ")]);
   }
   review("Review setup", ["Setting", "Selection"], rows);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
