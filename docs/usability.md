@@ -43,11 +43,14 @@ require an explicit `--force`; the wizard does not enable it automatically.
 Existing [extension modules](extensions.md) execute trusted host code during
 planning, just as they do for non-interactive configuration commands.
 
-After validating the plan, Ship shows a summary and asks for `yes` or `no`.
+After validating the plan, Ship shows a setup table and asks for `yes` or `no`.
 The default is `no`. Answering no or pressing Ctrl+C cancels with exit code 130;
 closing input cancels with exit code 1. Ship writes its project files only after
 confirmation. Initialization validates the selected framework's documented
 requirements; selecting a mode does not configure the framework itself.
+After writing the files, Ship shows the resulting setup, published ports,
+environment changes and commands to try next. The environment tables mask
+private values and flag required production placeholders.
 
 ## Automation
 
@@ -115,8 +118,9 @@ or saved. Docker command failures produce fixed diagnostic messages rather than
 raw stdout/stderr.
 Configured extensions remain trusted host code and can have their own effects.
 
-Text output marks each check `OK`, `WARNING` or `ERROR` and provides relevant next
-steps. JSON contains `ok` and a `checks` array with `name`, `status`, `message` and
+Text output lists project settings, system checks, and development service state,
+health, and published ports. It marks checks `OK`, `WARNING` or `ERROR` and provides
+relevant next steps. JSON contains `ok` and a `checks` array with `name`, `status`, `message` and
 an optional `hint`. Exit code 1 means at least one error; exit code 0 can include
 warnings such as a stopped stack. A running service without a healthcheck is
 reported as such. Doctor validates override parsing/merging, not the behavior of

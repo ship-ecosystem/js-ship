@@ -5,7 +5,7 @@ import { ConfigError } from "./errors.js";
 import { adapterFor, detectFramework } from "./adapters.js";
 import { buildProjectCompose } from "./compose.js";
 import { loadExtensions } from "./extensions.js";
-import type { AdditionalService, Command, ExtensionRegistry, ProcessConfig, ShipConfig } from "./contracts.js";
+import type { AdditionalService, Command, ExtensionRegistry, ProcessConfig, ProjectManifest, ShipConfig } from "./contracts.js";
 import { DEFAULT_NPM_VERSION, detectPackageManager, EXACT_VERSION, manifestManager, packageManagerProblems } from "./package-managers.js";
 import { renderTemplates, templateProblems } from "./templates.js";
 import { angularSettings } from "./angular.js";
@@ -14,6 +14,7 @@ import { writeProjectEnvironment } from "./environment.js";
 import { BUILD_EXCLUSIONS } from "./build-environment.js";
 import { defaultDeployment } from "./framework-profiles.js";
 import { DOCKER_DIRECTORY, copyLegacyTemplates, publishLauncher, relocateDockerReferences } from "./layout.js";
+import type { InitSummary } from "./init-summary.js";
 
 export interface InitOptions { force?: boolean; database?: string; cache?: string; framework?: string; packageManager?: string; packageManagerVersion?: string; deployment?: string; angularProject?: string; mongodbMode?: string; workspace?: string; name?: string; node?: string; siloImage?: string; hostUser?: boolean; publishPorts?: boolean;
   javascriptRuntime?: string;
@@ -42,7 +43,9 @@ async function appendRules(path: string, rules: readonly string[]): Promise<void
   if (missing.length) await writeFile(path, `${current}${current && !current.endsWith("\n") ? "\n" : ""}\n# JavaScript Ship\n${missing.join("\n")}\n`);
 }
 
-export async function planInitProject(root: string, options: InitOptions = {}, registry?: ExtensionRegistry): Promise<{ config: ShipConfig; registry: ExtensionRegistry; existing: Record<string, unknown> }> {
+export async function planInitProject(root: string, options: InitOptions = {}, registry?: ExtensionRegistry): Promise<{
+  config: ShipConfig; registry: ExtensionRegistry; existing: Record<string, unknown>; manifests: ProjectManifest[];
+}> {
   const rootManifest = await readManifest(root);
   const path = resolve(root, "ship.json");
   const raw = await exists(path) ? await readJson(path) : {};
@@ -97,11 +100,12 @@ export async function planInitProject(root: string, options: InitOptions = {}, r
   await buildProjectCompose(config, root, "development", "local", registry);
   await buildProjectCompose(config, root, "production", "local", registry);
   if (problems.length) throw new ConfigError(problems);
-  return { config, registry, existing };
+  return { config, registry, existing, manifests: workspace ? [rootManifest, manifest] : [rootManifest] };
 }
 
-export async function initProject(root: string, options: InitOptions = {}, registry?: ExtensionRegistry, report?: (message: string) => void): Promise<ShipConfig> {
-  const { config, registry: selectedRegistry, existing } = await planInitProject(root, options, registry);
+export async function initProject(root: string, options: InitOptions = {}, registry?: ExtensionRegistry,
+  report?: ((message: string) => void) | { complete(summary: InitSummary): void | Promise<void> }): Promise<ShipConfig> {
+  const { config, registry: selectedRegistry, existing, manifests } = await planInitProject(root, options, registry);
   const requiredEnv = adapterFor(config, selectedRegistry).describeRelease?.(config, root)?.requiredEnv ?? [];
   // All validation happens before publishing any files.
   const migrated = await copyLegacyTemplates(root);
@@ -135,12 +139,17 @@ export async function initProject(root: string, options: InitOptions = {}, regis
     await writeFile(ignorePath, `${ignore}\n# Keep credential exclusions after negation rules.\n${BUILD_EXCLUSIONS.join("\n")}\n`);
   }
   await appendRules(resolve(root, ".gitignore"), [".ship-secrets/", ".npmrc", "node_modules/", ".env", ".env.*", "!.env.example", "!.env.production.example", "dist/ship/", "docker/ship-legacy/", `${DOCKER_DIRECTORY}/.gatsby-static.json`, `${DOCKER_DIRECTORY}/docker-compose.generated.yml`, `${DOCKER_DIRECTORY}/docker-compose.production.yml`]);
-  const updates = await writeProjectEnvironment(root, await buildProjectCompose(config, root, "development", "local", selectedRegistry),
-    await buildProjectCompose(config, root, "production", "local", selectedRegistry), config.serviceNames.app ?? "app", requiredEnv, options.hostPorts);
-  for (const { file, added, updated, removed } of updates) {
+  const development = await buildProjectCompose(config, root, "development", "local", selectedRegistry);
+  const production = await buildProjectCompose(config, root, "production", "local", selectedRegistry);
+  const updates = await writeProjectEnvironment(root, development, production, config.serviceNames.app ?? "app", requiredEnv, options.hostPorts);
+  if (typeof report === "function") for (const { file, added, updated, removed } of updates) {
     const details = Object.entries({ added, updated, removed }).filter(([, keys]) => keys.length).map(([action, keys]) => `${action} ${keys.join(", ")}`);
-    if (details.length) report?.(`${relative(root, file)} · ${details.join(" · ")}`);
+    if (details.length) report(`${relative(root, file)} · ${details.join(" · ")}`);
   }
   await publishLauncher(root);
+  if (report && typeof report !== "function") {
+    const packages = new Set(manifests.flatMap(manifest => [...Object.keys(manifest.dependencies ?? {}), ...Object.keys(manifest.devDependencies ?? {})]));
+    await report.complete({ config, registry: selectedRegistry, updates, development, production, packages });
+  }
   return config;
 }

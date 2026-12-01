@@ -5,7 +5,7 @@ import { run } from "../dist/process.js";
 const helper = new URL("../dist/process.js", import.meta.url).href;
 const message = "Building development images for test-app…";
 
-async function runBuild({ code = 0, verbose = false, ci = false, tty = false } = {}) {
+async function runBuild({ code = 0, verbose = false, ci = false, tty = false, noColor = false } = {}) {
   const child = 'process.stdout.write("#8 CACHED\\n"); process.stderr.write("Build details\\n"); process.exitCode = Number(process.argv[1]);';
   const program = [
     "import { buildImages, run } from " + JSON.stringify(helper) + ";",
@@ -17,11 +17,12 @@ async function runBuild({ code = 0, verbose = false, ci = false, tty = false } =
   ].join("\n");
   const env = { ...process.env, TERM: "xterm" };
   if (ci) env.CI = "true"; else delete env.CI;
+  if (noColor) env.NO_COLOR = "1"; else delete env.NO_COLOR;
   return run([process.execPath, "--input-type=module", "-e", program], process.cwd(), { capture: true, env });
 }
 
 test("quiet cached builds show a plain line in pipes and CI", async () => {
-  for (const options of [{}, { tty: true, ci: true }]) {
+  for (const options of [{}, { tty: true, ci: true }, { tty: true, noColor: true }]) {
     assert.equal(await runBuild(options), message + "\nContainer app Starting\n");
   }
 });
@@ -42,6 +43,6 @@ test("verbose builds stream details before container progress", async () => {
 
 test("the spinner clears before container progress", async () => {
   const output = await runBuild({ tty: true });
-  assert.ok(output.includes("\r\x1b[2K⠋ " + message));
+  assert.ok(output.includes("\r\x1b[2K\x1b[36m⠋\x1b[39m " + message));
   assert.ok(output.endsWith("\r\x1b[2K" + message + "\nContainer app Starting\n"));
 });

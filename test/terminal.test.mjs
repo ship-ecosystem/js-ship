@@ -1,16 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cp, mkdtemp, readdir, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
+import { stripVTControlCharacters } from 'node:util';
 import { run } from '../dist/process.js';
 const ptyProbe = String.raw`
 import os,pty,select,signal,sys,time,json,fcntl,termios,struct
+settings=json.loads(sys.argv[4])
 pid,fd=pty.fork()
 if pid==0:
- fcntl.ioctl(1,termios.TIOCSWINSZ,struct.pack("HHHH",40,120,0,0))
+ fcntl.ioctl(1,termios.TIOCSWINSZ,struct.pack("HHHH",40,settings.get('width',120),0,0))
  os.chdir(sys.argv[2]); env=dict(os.environ); env['TERM']='xterm-256color'; env['CI']='false'; env.pop('NO_COLOR',None)
- os.execve(sys.argv[1],[sys.argv[1],sys.argv[3],'init'],env)
+ if settings.get('noColor'): env['NO_COLOR']='1'
+ os.execve(sys.argv[1],[sys.argv[1],sys.argv[3],'init',*settings.get('args',[])],env)
 buffer=b''; cursor=0
 try:
  def wait_for(text):
@@ -22,7 +25,8 @@ try:
     try: buffer+=os.read(fd,65536)
     except OSError: break
   raise RuntimeError('prompt missing: '+text.decode()+' '+repr(buffer[-1000:]))
- wait_for(b'Application name'); os.write(fd,b'\r'); wait_for(b'Framework'); os.write(fd,b'\x15'); wait_for(b'Application name'); os.write(fd,b'\x03')
+ for label,answer in settings['answers']:
+  wait_for(label.encode()); os.write(fd,answer.encode())
  deadline=time.time()+10; status=None
  while time.time()<deadline:
   if select.select([fd],[],[],0.1)[0]:
@@ -31,17 +35,56 @@ try:
   ended,status=os.waitpid(pid,os.WNOHANG)
   if ended: break
  else: raise RuntimeError('cancel did not exit')
- print(json.dumps({'exit':os.waitstatus_to_exitcode(status),'alternate':b'\x1b[?1049h' in buffer,'restored':b'\x1b[?1049l' in buffer}))
+ while select.select([fd],[],[],0)[0]:
+  try: buffer+=os.read(fd,65536)
+  except OSError: break
+ print(json.dumps({'exit':os.waitstatus_to_exitcode(status),'output':buffer.decode(errors='replace')}))
 finally:
  try: os.kill(pid,signal.SIGKILL)
  except ProcessLookupError: pass
  os.close(fd)
 `;
-test('rich terminal supports back/cancel and restores the alternate screen without project writes', { skip: process.platform !== 'linux' || process.env.SHIP_RESTRICTED_TEST === '1' }, async t => {
+const skipPty = { skip: process.platform !== 'linux' || process.env.SHIP_RESTRICTED_TEST === '1' };
+const probe = async (root, settings) => JSON.parse(await run([
+ 'python', '-c', ptyProbe, process.execPath, root, resolve('dist/cli.js'), JSON.stringify(settings),
+], root, { capture: true }));
+
+test('rich terminal supports back/cancel and restores the alternate screen without project writes', skipPty, async t => {
  const root = await mkdtemp(join(tmpdir(), 'ship-terminal-')); t.after(() => rm(root, { recursive: true, force: true }));
  await cp(resolve('examples/node'), root, { recursive: true });
  const before = await readdir(root);
- const result = JSON.parse(await run(['python', '-c', ptyProbe, process.execPath, root, resolve('dist/cli.js')], root, { capture: true }));
- assert.deepEqual(result, { exit: 130, alternate: true, restored: true });
+ const result = await probe(root, { answers: [['Application name', '\r'], ['Framework', '\x15'], ['Application name', '\x03']] });
+ assert.equal(result.exit, 130);
+ assert.match(result.output, /\x1b\[\?1049h.*\x1b\[\?1049l/s);
  assert.deepEqual(await readdir(root), before);
+});
+
+test('init renders a review and a persistent, redacted summary in rich and plain terminals', skipPty, async t => {
+ const args = ['--name', 'ship-terminal', '--database', 'postgres', '--cache', 'none', '--no-network', '--node', '24',
+  '--package-manager', 'npm', '--package-manager-version', '12.2.2', '--runtime', 'node', '--deployment', 'node',
+  '--publish-development', 'app:3000', '--publish-production', 'none'];
+ for (const noColor of [false, true]) {
+  const root = await mkdtemp(join(tmpdir(), 'ship-terminal-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await cp(resolve('examples/node'), root, { recursive: true });
+  await writeFile(join(root, '.env'), 'DB_PASSWORD=private-development-value\nCUSTOM_URL=https://user:private-url-value@example.test/\n');
+  await writeFile(join(root, '.env.production'), 'CYPRESS_BASE_URL=https://private-removed-value.example.test/\n');
+  const prompts = ['Framework', 'Service categories', 'Add a named service instance?', 'Add a custom production process?',
+   'Compose service name for app', 'Compose service name for postgres'];
+  const result = await probe(root, { args, width: noColor ? 44 : 100, noColor, answers: [
+   ...prompts.map(label => [label, '\r']),
+   ['Write ship.json and generated files?', noColor ? 'yes\r' : '\x1b[A\r'],
+  ] });
+  assert.equal(result.exit, 0, stripVTControlCharacters(result.output));
+  const screenEnd = result.output.indexOf('\x1b[?1049l');
+  assert.equal(screenEnd === -1, noColor);
+  assert.equal(/\x1b\[[\d;]*m/.test(result.output), !noColor);
+  const output = stripVTControlCharacters(result.output);
+  assert.match(output, /Generic Node\.js application/);
+  assert.match(output, /Review setup/);
+  assert.doesNotMatch(output, /private-(development|url|removed)-value/);
+  const summary = stripVTControlCharacters(noColor ? result.output : result.output.slice(screenEnd));
+  for (const text of ['Project setup', 'Published ports', 'APP_PORT', '3000', '******', 'Removed',
+   'Suggested application dependencies', 'Initialized ship.json', 'Next steps', 'CHANGE_ME']) assert.ok(summary.includes(text), text);
+ }
 });

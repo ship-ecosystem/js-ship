@@ -3,6 +3,7 @@ import { dirname, join, resolve } from "node:path";
 import type { ComposeModel } from "./contracts.js";
 import { exists } from "./config.js";
 import { parseEnv } from "./production.js";
+import { availablePorts, portNumber } from "./ports.js";
 
 export function* composeVariables(text: string) {
   for (const match of text.matchAll(/\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(:[+?-]|[+?-]|(?=\}))|\$([A-Za-z_][A-Za-z0-9_]*)/g)) {
@@ -44,9 +45,35 @@ function managedConnections(model: ComposeModel, app: string): Record<string, st
     typeof value === "string" && value !== "" && !value.includes("$") && (managed.test(key) || browserSetting.test(key))));
 }
 
-interface EnvironmentUpdate { file: string; added: string[]; updated: string[]; removed: string[] }
+export interface EnvironmentSetting {
+  key: string;
+  value: string;
+  purpose: string;
+  status: "Added" | "Updated" | "Removed" | "Unchanged";
+}
+
+export interface EnvironmentUpdate {
+  file: string;
+  added: string[];
+  updated: string[];
+  removed: string[];
+  settings: EnvironmentSetting[];
+}
+
+function displaySetting(key: string, value: string | undefined, required: boolean, hostPort: boolean): Pick<EnvironmentSetting, "value" | "purpose"> {
+  const purpose = required ? "Required for production" : hostPort ? "Published host port"
+    : browserSetting.test(key) ? "Browser testing"
+    : sensitive.test(key) ? "Credential"
+    : managed.test(key) ? "Service connection" : "Application or service setting";
+  // Report only static placeholders and numeric ports. Existing environment files
+  // and extensions can store credentials under arbitrary names, including URLs.
+  const display = !value ? "—" : value === "CHANGE_ME" ? "CHANGE_ME"
+    : hostPort && !sensitive.test(key) && portNumber(value) !== undefined ? value : "******";
+  return { value: display, purpose };
+}
+
 async function reconcile(path: string, defaults: Record<string, string>, changes: Record<string, string>,
-  options: { privateFile?: boolean; production?: boolean; initial?: string } = {}): Promise<EnvironmentUpdate> {
+  options: { privateFile?: boolean; production?: boolean; initial?: string; required?: ReadonlySet<string>; ports: ReadonlySet<string> }): Promise<EnvironmentUpdate> {
   const present = await exists(path);
   const destination = present ? await realpath(path) : path;
   const current = present ? await readFile(destination, "utf8") : options.initial ?? "";
@@ -75,7 +102,14 @@ async function reconcile(path: string, defaults: Record<string, string>, changes
       await rename(pending, destination);
     } finally { await rm(directory, { recursive: true, force: true }); }
   }
-  return { file: path, added, updated, removed };
+  const written = parseEnv(contents);
+  const addedKeys = new Set(added), updatedKeys = new Set(updated), removedKeys = new Set(removed);
+  const settings: EnvironmentSetting[] = [...new Set([...Object.keys(defaults), ...Object.keys(changes), ...removed])].sort().map(key => ({
+    key,
+    ...displaySetting(key, Object.hasOwn(written, key) ? written[key] : undefined, options.required?.has(key) ?? false, options.ports.has(key)),
+    status: removedKeys.has(key) ? "Removed" : !present || addedKeys.has(key) ? "Added" : updatedKeys.has(key) ? "Updated" : "Unchanged",
+  }));
+  return { file: path, added, updated, removed, settings };
 }
 
 export async function writeProjectEnvironment(root: string, development: ComposeModel, production: ComposeModel, app: string,
@@ -90,14 +124,16 @@ export async function writeProjectEnvironment(root: string, development: Compose
   for (const key of required) productionValues[key] = "CHANGE_ME";
   for (const key of Object.keys(productionValues)) if (browserSetting.test(key)) delete productionValues[key];
   const developmentValues = environmentDefaults(development);
-  const results = [await reconcile(path(".env"), developmentValues, devManaged, { privateFile: true, initial: example })];
+  const devPorts = new Set([...availablePorts(development, "development", {}, true).values()].map(port => port.variable));
+  const prodPorts = new Set([...availablePorts(production, "production", {}, true).values()].map(port => port.variable));
+  const results = [await reconcile(path(".env"), developmentValues, devManaged, { privateFile: true, initial: example, ports: devPorts })];
   const current = await exists(path(".env")) ? parseEnv(await readFile(path(".env"), "utf8")) : {};
   const placeholders = Object.fromEntries(Object.keys(current).filter(key => !browserSetting.test(key)).map(key => [key, ""]));
   const exampleDefaults = Object.fromEntries(Object.entries({ ...placeholders, ...developmentValues }).map(([key, value]) => [key, sensitive.test(key) ? "" : value]));
-  results.push(await reconcile(path(".env.example"), exampleDefaults, devManaged));
-  results.push(await reconcile(path(".env.production"), productionValues, prodManaged, { privateFile: true, production: true }));
+  results.push(await reconcile(path(".env.example"), exampleDefaults, devManaged, { ports: devPorts }));
+  results.push(await reconcile(path(".env.production"), productionValues, prodManaged, { privateFile: true, production: true, required, ports: prodPorts }));
   const productionPlaceholders = Object.fromEntries(Object.entries(placeholders).filter(([key]) =>
     !Object.hasOwn(developmentValues, key) && !Object.hasOwn(devManaged, key)));
-  results.push(await reconcile(path(".env.production.example"), { ...productionPlaceholders, ...productionValues }, prodManaged, { production: true }));
+  results.push(await reconcile(path(".env.production.example"), { ...productionPlaceholders, ...productionValues }, prodManaged, { production: true, required, ports: prodPorts }));
   return results;
 }

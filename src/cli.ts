@@ -4,14 +4,15 @@ import { switchPackageManager } from "./switch-manager.js";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { interactiveInitOptions, shouldPromptInit, terminalInitPrompter } from "./interactive.js";
-import { diagnoseProject, formatDoctor } from "./doctor.js";
+import { inspectProject } from "./doctor.js";
 import { initProject, type InitOptions } from "./init.js";
+import { printInitSummary } from "./init-summary.js";
 import { exists, parseConfig, readJson, readConfig, readManifest } from "./config.js";
 import { loadExtensions } from "./extensions.js";
 import { composePrefix, loadProject } from "./project.js";
 import { buildProjectCompose, selections } from "./compose.js";
 import { adapterProductionProblems, productionProblems, productionWarnings } from "./production.js";
-import { assembleRelease, buildProduction, VERSION } from "./release.js";
+import { assembleRelease, buildProduction, productionImageOwners, VERSION } from "./release.js";
 import { buildImages, run, runPullArgs, startBuiltStack } from "./process.js";
 import { ConfigError, ProcessError } from "./errors.js";
 import { buildContextProblems, buildSecretProblems } from "./build-environment.js";
@@ -21,8 +22,9 @@ import { NODE_MINIMUMS } from "./images.js";
 import { nodeRuntimeProblem } from "./runtime-version.js";
 import { startupTimeout, waitForStack } from "./runtime.js";
 import { prepareDevelopmentRun } from "./development-run.js";
+import { detail, failure, heading, paint, success, table, terminalText, warning } from "./terminal.js";
 
-const HELP = `JavaScript Ship ${VERSION} — development milestone
+const HELP = `JavaScript Ship ${VERSION}
 
 Usage: ship [--project-directory PATH] [--verbose] COMMAND [arguments]
 
@@ -74,13 +76,19 @@ Deployment modes and verification status are documented in docs/frameworks.md.
 const knownCommands = new Set(["init", "up", "run", "down", "ps", "exec", "shell", "logs", "db", "npm", "pnpm", "yarn", "bun", "check", "config:test", "doctor", "build", "release", "test", "package-manager"]);
 
 function printHelp(command?: string): void {
-  if (!command) { console.log(HELP); return; }
-  if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
   const lines = HELP.split("\n");
+  if (!command) {
+    console.log(lines.map(line => {
+      if (/^(JavaScript Ship|Project setup$|Development$|Diagnostics$|Production$)/.test(line)) return paint(["bold", "cyan"], line);
+      return line.replace(/^  ([\w:-]+)/, (_match, name: string) => `  ${paint("bold", name)}`);
+    }).join("\n"));
+    return;
+  }
+  if (!knownCommands.has(command)) throw new ConfigError([`Unknown command ${command}. Run ship --help.`]);
   const start = lines.findIndex(line => line.trimStart().startsWith(`${command} `));
   const usage = [lines[start]!.trimStart(), ...lines.slice(start + 1).filter((_, index, following) =>
     following.slice(0, index + 1).every(line => line.startsWith("       ")))];
-  console.log(`Usage: ship ${usage.join("\n")}`);
+  console.log(`${paint(["bold", "cyan"], "Usage:")} ship ${usage.join("\n")}`);
 }
 
 function options(args: string[], definitions: Record<string, { type: "string" | "boolean"; multiple?: boolean }>): Record<string, string | string[] | boolean | undefined> {
@@ -165,16 +173,36 @@ async function main(argv: string[]): Promise<void> {
     if (Array.isArray(opts["deploy-command"])) initOptions.deployCommands = opts["deploy-command"];
     if (shouldPromptInit(!!process.stdin.isTTY, !!process.stdout.isTTY, opts["no-interaction"] === true, process.env.CI)) {
       const terminal = await terminalInitPrompter();
-      try { initOptions = await interactiveInitOptions(root, initOptions, terminal.ask, terminal.inform); }
+      try { initOptions = await interactiveInitOptions(root, initOptions, terminal.ask, terminal.inform, table); }
       finally { terminal.close(); }
     }
-    await initProject(root, initOptions, undefined, message => console.log(message));
-    console.log("Initialized ship.json and docker/ship/. Run ship up to start the stack."); return;
+    heading("Preparing Ship project files…");
+    await initProject(root, initOptions, undefined, { complete: printInitSummary });
+    return;
   }
   if (command === "doctor") {
     const opts = options(args, { json: { type: "boolean" } });
-    const report = await diagnoseProject(root, run);
-    console.log(opts.json ? JSON.stringify(report, null, 2) : formatDoctor(report));
+    const { report, project, checks, services } = await inspectProject(root, run);
+    if (opts.json) console.log(JSON.stringify(report, null, 2));
+    else {
+      heading("Ship doctor");
+      table("Project", ["Setting", "Value"], [...project, ["Ship", `js-ship ${VERSION}`]]);
+      table("System checks", ["Check", "Status", "Details"], checks.map(check => [check.name, check.status.toUpperCase(), check.message]));
+      if (services.length) table("Development services", ["Service", "State", "Health", "Image or build source", "Published ports"],
+        services.map(service => [service.name, service.state, service.health, service.source, service.ports]));
+      const attention = report.checks.filter(check => check.status !== "ok");
+      if (attention.length) {
+        heading("Needs attention");
+        for (const check of attention) {
+          const status = paint(check.status === "error" ? "red" : "yellow", check.status.toUpperCase());
+          console.log(`  ${status} ${paint("bold", check.name)} · ${check.message}`);
+          if (check.hint) detail(check.hint);
+        }
+      } else {
+        console.log();
+        success("Every service is running.");
+      }
+    }
     if (!report.ok) process.exitCode = 1;
     return;
   }
@@ -183,33 +211,42 @@ async function main(argv: string[]): Promise<void> {
     if (parsed.positionals.length !== 1) throw new ConfigError(["Usage: ship package-manager npm|pnpm|yarn[@EXACT_VERSION] [--yes] [--force]"]);
     const canPrompt = shouldPromptInit(!!process.stdin.isTTY, !!process.stdout.isTTY, false, process.env.CI);
     await switchPackageManager(root, parsed.positionals[0]!, run, { yes: parsed.values.yes === true, force: parsed.values.force === true, verbose,
-      ...(canPrompt ? { confirm: async (message: string) => { const terminal = await terminalInitPrompter(); try { return await terminal.ask({ key: "switch", label: message, defaultValue: "no", choices: ["yes", "no"] }) === "yes"; } finally { terminal.close(); } } } : {}) });
-    console.log("Package manager updated. Review and commit the manifest/lockfile changes, then run ship up to rebuild the development image."); return;
+      ...(canPrompt ? { confirm: async (message: string) => { const terminal = await terminalInitPrompter("Ship · Switch package manager"); try { return await terminal.ask({ key: "switch", label: message, defaultValue: "no", choices: ["yes", "no"] }) === "yes"; } finally { terminal.close(); } } } : {}) });
+    success("Package manager updated.");
+    detail("Review and commit the manifest and lockfile changes, then run \`ship up\` to rebuild the development image.");
+    return;
   }
   const registry = await loadExtensions(root, (await readConfig(root)).extensions);
   const config = await loadProject(root, registry);
   const app = config.serviceNames.app ?? "app";
   if (command === "check" || command === "config:test") {
     noArgs(args);
+    heading("Ship configuration check");
     await buildProjectCompose(config, root, "development", "local", registry);
     const model = await buildProjectCompose(config, root, "production", "local", registry);
     const problems = [...await adapterProductionProblems(config, root, registry), ...await productionProblems(model, root), ...await buildContextProblems(root), ...await buildSecretProblems(config, root)];
-    for (const warning of await productionWarnings(config, root)) console.warn(`ship: ${warning}`);
+    for (const message of await productionWarnings(config, root)) warning(message);
     if (problems.length) throw new ConfigError(problems);
-    console.log("Configuration, project files and development/production models are valid."); return;
+    success("Configuration, project files and development/production models are valid."); return;
   }
   if (command === "build") {
     const opts = options(args, { "no-cache": { type: "boolean" } });
-    await buildProduction(root, config, run, "local", { noCache: opts["no-cache"] === true, registry, verbose }); return;
+    const model = await buildProduction(root, config, run, "local", { noCache: opts["no-cache"] === true, registry, verbose });
+    table("Production images built", ["Image", "Services"], [...productionImageOwners(model).keys()].map(image =>
+      [image, Object.keys(model.services).filter(service => model.services[service]!.image === image).join(", ")]));
+    return;
   }
   if (command === "release") {
     const opts = options(args, { tag: { type: "string" }, "no-env": { type: "boolean" }, force: { type: "boolean" } });
     if (typeof opts.tag !== "string" && shouldPromptInit(!!process.stdin.isTTY, !!process.stdout.isTTY, false, process.env.CI)) {
-      const terminal = await terminalInitPrompter();
-      try { opts.tag = await terminal.ask({ key: "tag", label: "Release tag", defaultValue: "" }); } finally { terminal.close(); }
+      const terminal = await terminalInitPrompter("Ship · Create a release");
+      try { opts.tag = await terminal.ask({ key: "tag", label: "Release tag", defaultValue: "", hint: "Use a Docker tag, for example v1.0.0." }); } finally { terminal.close(); }
     }
     if (typeof opts.tag !== "string") throw new ConfigError(["release requires --tag TAG."]);
-    console.log(`Release written to ${await assembleRelease(root, config, opts.tag, run, registry, { noEnv: opts["no-env"] === true, force: opts.force === true, verbose })}`); return;
+    const destination = await assembleRelease(root, config, opts.tag, run, registry, { noEnv: opts["no-env"] === true, force: opts.force === true, verbose });
+    success(`Release written to ${terminalText(destination)}`);
+    if (process.stdout.isTTY) detail("Copy the release directory to the Docker host and follow the instructions in its README.md.");
+    return;
   }
   if (command === "run") {
     const env: string[] = [];
@@ -240,12 +277,14 @@ async function main(argv: string[]): Promise<void> {
     const requirePort = config.portPublishing?.development.includes(`${app}:${config.port}`) ?? true;
     const expected = Object.keys(model.services).filter(service => !model.services[service]!.profiles);
     const port = await waitForStack(prefix, root, app, config.port, run, timeout, requirePort, expected);
-    console.log(port === null ? `Ready: ${app} on the Docker network (port ${config.port})` : `Ready: http://127.0.0.1:${port}`); return;
+    success(port === null ? `Ready: ${app} on the Docker network (port ${config.port})` : `Ready: http://127.0.0.1:${port}`); return;
   }
   if (command === "down") {
     const opts = options(args, { volumes: { type: "boolean" } });
     await stopSync(root, run);
-    await run([...prefix, "down", ...(opts.volumes ? ["--volumes"] : [])], root); return;
+    await run([...prefix, "down", ...(opts.volumes ? ["--volumes"] : [])], root);
+    if (process.stdout.isTTY) success(opts.volumes ? "Development stack stopped and its Compose volumes removed." : "Development stack stopped.");
+    return;
   }
   if (command === "ps") {
     await run([...prefix, "ps", "--all", ...args], root);
@@ -257,6 +296,7 @@ async function main(argv: string[]): Promise<void> {
   if (command === "test") {
     const tool = selections(config, "development", root, registry).find(s => s.definition.group === "testing" && !s.context.envPrefix);
     if (!tool) throw new ConfigError(["Select a testing service with ship init or run your package's test script with ship npm/pnpm/yarn."]);
+    if (process.stdout.isTTY && process.stderr.isTTY) heading(`Ship tests · ${terminalText(tool.definition.label)}`, process.stderr);
     const forwarded = args[0] === "--" ? args.slice(1) : args;
     if (tool.definition.key === "cypress") {
       await buildImages([...prefix, "--progress", "plain", "build", tool.context.serviceName], root, run, `Building the Cypress image for ${config.name}…`, verbose);
@@ -289,6 +329,10 @@ async function main(argv: string[]): Promise<void> {
   if (command === "logs") {
     const values = parseArgs({ args, options: { follow: { type: "boolean", short: "f" } }, allowPositionals: true });
     if (values.positionals.length > 1) throw new ConfigError(["Usage: ship logs [SERVICE] [-f]"]);
+    if (process.stdout.isTTY && process.stderr.isTTY) {
+      heading(`Ship logs · ${terminalText(values.positionals[0] ?? "All services")}`, process.stderr);
+      if (values.values.follow) detail("Following new output. Press Ctrl+C to stop.", process.stderr);
+    }
     await run([...prefix, "logs", ...(values.values.follow ? ["-f"] : []), ...values.positionals], root); return;
   }
   if (command === "db") {
@@ -301,6 +345,10 @@ async function main(argv: string[]): Promise<void> {
 }
 
 main(process.argv.slice(2)).catch((error: unknown) => {
-  console.error(`ship: ${error instanceof Error ? error.message : String(error)}`);
+  if (error instanceof ConfigError && error.problems.length > 1) {
+    heading("Problems", process.stderr);
+    for (const problem of error.problems) detail(`- ${problem}`, process.stderr);
+    failure(`${error.problems.length} problems found.`);
+  } else failure(error instanceof Error ? error.message : String(error));
   process.exitCode = error instanceof ProcessError ? error.exitCode : 1;
 });

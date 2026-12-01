@@ -16,6 +16,7 @@ import { buildContextProblems, buildSecretProblems } from "./build-environment.j
 import { composeFileArguments } from "./project.js";
 import { composeVariables } from "./environment.js";
 import { DOCKER_DIRECTORY, LEGACY_DIRECTORY } from "./layout.js";
+import { warning } from "./terminal.js";
 
 // The installed manifest is authoritative for CLI and exported release metadata.
 const packageManifest = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { name: string; version: string };
@@ -65,14 +66,19 @@ async function withProductionCompose<T>(root: string, config: ShipConfig, tag: s
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
+export function productionImageOwners(model: ComposeModel): Map<string, string> {
+  // Workers share the app image, and named MongoDB instances share one infrastructure image.
+  const owners = new Map<string, string>();
+  for (const [name, service] of Object.entries(model.services)) if (service.build && typeof service.image === "string" && !owners.has(service.image)) owners.set(service.image, name);
+  return owners;
+}
+
 async function buildProductionImages(root: string, config: ShipConfig, runner: Runner, prefix: string[], model: ComposeModel,
   registry: ExtensionRegistry, options: { noCache?: boolean; verbose?: boolean }): Promise<void> {
   const problems = [...await adapterProductionProblems(config, root, registry), ...await productionProblems(model, root), ...await buildContextProblems(root), ...await buildSecretProblems(config, root)];
   if (problems.length) throw new ConfigError(problems);
-  for (const warning of await productionWarnings(config, root)) console.warn(`ship: ${warning}`);
-  // Workers share the app image, and named MongoDB instances share one infrastructure image.
-  const owners = new Map<string, string>();
-  for (const [name, service] of Object.entries(model.services)) if (service.build && typeof service.image === "string" && !owners.has(service.image)) owners.set(service.image, name);
+  for (const message of await productionWarnings(config, root)) warning(message);
+  const owners = productionImageOwners(model);
   await buildImages([...prefix, "--progress", "plain", "build", "--pull", ...(options.noCache ? ["--no-cache"] : []), ...owners.values()], root, runner, `Building production images for ${config.name}…`, options.verbose);
 }
 

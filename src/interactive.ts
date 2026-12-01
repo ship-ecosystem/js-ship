@@ -17,31 +17,27 @@ import { buildProjectCompose } from "./compose.js";
 import { availablePorts, localPortAvailable, portNumber } from "./ports.js";
 import { parseEnv } from "./production.js";
 import { DOCKER_DIRECTORY, dockerDirectory } from "./layout.js";
+import { deploymentLabels, frameworkLabel, runtimeLabels, serviceGroupLabel, serviceGroups, setupRows } from "./init-summary.js";
+import type { table } from "./terminal.js";
 
-export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; choiceLabels?: Readonly<Record<string, string>>; multiple?: boolean; validate?: (value: string) => boolean }
+export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; choiceLabels?: Readonly<Record<string, string>>; hint?: string; multiple?: boolean; validate?: (value: string) => boolean }
 export type AskInit = (question: InitQuestion) => Promise<string>;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown, fallback = ""): string => typeof value === "string" ? value : fallback;
 export const shouldPromptInit = (inputTTY: boolean, outputTTY: boolean, noInteraction: boolean, ci: string | undefined): boolean =>
   inputTTY && outputTTY && !noInteraction && (!ci || ci === "false" || ci === "0");
 
-const serviceClients: Record<string, readonly string[]> = {
-  postgres: ["pg", "postgres"], mysql: ["mysql2"], mariadb: ["mariadb", "mysql2"], mongodb: ["mongodb", "mongoose"],
-  sqlserver: ["mssql", "tedious"], redis: ["redis", "ioredis"], valkey: ["redis", "ioredis"], rabbitmq: ["amqplib"],
-  garage: ["@aws-sdk/client-s3"], seaweedfs: ["@aws-sdk/client-s3"], rustfs: ["@aws-sdk/client-s3"], silo: ["@aws-sdk/client-s3"],
-  playwright: ["@playwright/test", "playwright"], cypress: ["cypress"], selenium: ["selenium-webdriver", "webdriverio"],
-  "bull-board": ["bullmq"], meilisearch: ["meilisearch"], elasticsearch: ["@elastic/elasticsearch"], typesense: ["typesense"],
-};
-
 /** Collect choices without installing dependencies, invoking Docker or writing project files. */
-export async function interactiveInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void): Promise<InitOptions> {
-  return runWizard(prompt => collectInitOptions(root, supplied, prompt, inform), ask);
+export async function interactiveInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void,
+  review: typeof table = (title, headers, rows) => inform([title, headers.join(" | "), ...rows.map(row => row.join(" | "))].join("\n"))): Promise<InitOptions> {
+  return runWizard(prompt => collectInitOptions(root, supplied, prompt, inform, review), ask);
 }
-async function collectInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void): Promise<InitOptions> {
+async function collectInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void, review: typeof table): Promise<InitOptions> {
   const options = { ...supplied };
-  const choose = async (key: string, label: string, fallback: string, choices?: readonly string[], valid?: (value: string) => boolean): Promise<string> => {
+  const choose = async (key: string, label: string, fallback: string, choices?: readonly string[], valid?: (value: string) => boolean,
+    presentation?: Pick<InitQuestion, "choiceLabels" | "hint">): Promise<string> => {
     for (;;) {
-      const answer = (await ask({ key, label, defaultValue: fallback, ...(choices ? { choices } : {}), ...(valid ? { validate: valid } : {}) })).trim() || fallback;
+      const answer = (await ask({ key, label, defaultValue: fallback, ...(choices ? { choices } : {}), ...(valid ? { validate: valid } : {}), ...presentation })).trim() || fallback;
       if ((!choices || choices.includes(answer)) && (!valid || valid(answer))) return answer;
       inform(choices ? `Choose one of: ${choices.join(", ")}.` : "Enter a valid value.");
     }
@@ -49,7 +45,8 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const raw = await exists(resolve(root, "ship.json")) ? await readJson(resolve(root, "ship.json")) : {};
   if (!object(raw)) throw new ConfigError(["ship.json must contain an object."]);
   if (Object.keys(raw).length) parseConfig(raw, root);
-  if (options.name === undefined) options.name = await choose("name", "Application name (keep stable to preserve production volumes)", text(raw.name, projectName(root)), undefined, value => NAME.test(value));
+  if (options.name === undefined) options.name = await choose("name", "Application name", text(raw.name, projectName(root)), undefined, value => NAME.test(value),
+    { hint: "Start with a lowercase letter. Keep the name stable to reuse Docker volumes." });
   const rootManifest = await readManifest(root);
   const declared = manifestManager(rootManifest);
   const existingWorkspace = object(raw.workspace) ? text(raw.workspace.app) : "";
@@ -66,15 +63,17 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const registry = await loadExtensions(root, parseConfig({ extensions: raw.extensions }, root).extensions);
   const changedWorkspace = options.workspace !== undefined && options.workspace !== existingWorkspace;
   if (options.framework === undefined) options.framework = await choose("framework", "Framework (--framework)",
-    (!changedWorkspace ? text(raw.framework) : "") || detectFramework(manifest), [...registry.adapters.keys()]);
+    (!changedWorkspace ? text(raw.framework) : "") || detectFramework(manifest), [...registry.adapters.keys()], undefined,
+    { choiceLabels: Object.fromEntries([...registry.adapters].map(([key, adapter]) => [key, frameworkLabel(adapter)])) });
   const adapter = adapterFor({ framework: options.framework }, registry);
   const inferred = adapter.defaultDeployment ?? defaultDeployment(options.framework);
   const sameFramework = !changedWorkspace && (raw.framework === undefined || raw.framework === options.framework);
   const modes = ["react", "vue", "svelte", "vitepress", "gatsby"].includes(options.framework) ? ["static"]
     : ["generic", "expressjs", "fastify", "nestjs", "hono", "tanstack-start"].includes(options.framework) ? ["node"] : ["node", "static"];
-  if (options.deployment === undefined) options.deployment = await choose("deployment", "Deployment (--deployment)", sameFramework ? text(raw.deployment, inferred) : inferred, modes);
+  if (options.deployment === undefined) options.deployment = await choose("deployment", "Production deployment", sameFramework ? text(raw.deployment, inferred) : inferred, modes, undefined,
+    { choiceLabels: deploymentLabels, hint: "Choose an application server for server-side code, or static files for prebuilt pages and assets." });
   if (options.javascriptRuntime === undefined && options.deployment === "node" && ["generic", "hono"].includes(options.framework)) {
-    options.javascriptRuntime = await choose("javascriptRuntime", "JavaScript server runtime (--runtime)", text(raw.javascriptRuntime, "node"), ["node", "bun"]);
+    options.javascriptRuntime = await choose("javascriptRuntime", "JavaScript server runtime", text(raw.javascriptRuntime, "node"), ["node", "bun"], undefined, { choiceLabels: runtimeLabels });
   }
   if (options.framework === "angular" && options.angularProject === undefined) {
     const angular = await readJson(resolve(appRoot, "angular.json"));
@@ -90,18 +89,20 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
     (declared?.name === options.packageManager ? declared.version : options.packageManager === "npm" ? DEFAULT_NPM_VERSION : ""), undefined,
     value => EXACT_VERSION.test(value));
   const existingServices = object(raw.services) ? raw.services as Record<string, string> : {};
+  const providerLabels = { ...Object.fromEntries([...registry.services].map(([key, provider]) => [key, provider.label])), none: "None" };
   const groups = [...new Set([...registry.services.values()].map(s => s.group))];
   const availableGroups = groups.filter(group => !Object.hasOwn(supplied.services ?? {}, group) && !((group === "database" || group === "cache") && supplied[group] !== undefined));
   for (let attempt = 0; ; attempt++) {
     const suffix = attempt || "";
-    const categories = availableGroups.length ? await ask({ key: `serviceGroups${suffix}`, label: "Service categories (space to select)", defaultValue: availableGroups.filter(g => existingServices[g]).join(",") || "none", choices: availableGroups, multiple: true }) : "none";
+    const categories = availableGroups.length ? await ask({ key: `serviceGroups${suffix}`, label: "Service categories", defaultValue: availableGroups.filter(g => existingServices[g]).join(",") || "none", choices: availableGroups, choiceLabels: serviceGroups, multiple: true,
+      hint: "Select the infrastructure your application needs. You can leave this empty for an app-only stack." }) : "none";
     const selectedGroups = categories === "none" || !categories ? [] : categories.split(",").map(v => v.trim());
     if (selectedGroups.some(g => !availableGroups.includes(g))) throw new ConfigError(["Unknown service category."]);
     options.services = { ...(supplied.services ?? existingServices) };
     for (const group of availableGroups) {
       if (!selectedGroups.includes(group)) { delete options.services[group]; continue; }
       const choices = [...registry.services.values()].filter(service => service.group === group).map(service => service.key);
-      const provider = await choose(`${group}${suffix}`, `${group} provider`, existingServices[group] ?? choices[0]!, [...choices, "none"]);
+      const provider = await choose(`${group}${suffix}`, `${serviceGroupLabel(group)} provider`, existingServices[group] ?? choices[0]!, [...choices, "none"], undefined, { choiceLabels: providerLabels });
       if (provider === "none") delete options.services[group];
       else options.services[group] = provider;
     }
@@ -124,9 +125,9 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const namedGroups = [...new Set(namedServices.map(service => service.group))];
   while (namedGroups.length && await choose(`addInstance${options.additionalServices.length}`, "Add a named service instance?", "no", ["yes", "no"]) === "yes") {
     const i = options.additionalServices.length;
-    const group = await choose(`instanceGroup${i}`, "Instance category", namedGroups.includes("database") ? "database" : namedGroups[0]!, namedGroups);
+    const group = await choose(`instanceGroup${i}`, "Instance category", namedGroups.includes("database") ? "database" : namedGroups[0]!, namedGroups, undefined, { choiceLabels: serviceGroups });
     const choices = namedServices.filter(s => s.group === group).map(s => s.key);
-    const service = await choose(`instanceService${i}`, "Instance provider", choices[0]!, choices);
+    const service = await choose(`instanceService${i}`, "Instance provider", choices[0]!, choices, undefined, { choiceLabels: providerLabels });
     const name = await choose(`instanceName${i}`, "Instance name (environment prefix)", "", undefined, v => /^[a-z][a-z0-9_]*$/.test(v) && !options.additionalServices!.some(s => s.name === v));
     options.additionalServices.push({ group, service, name });
   }
@@ -206,6 +207,8 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
       }) ?? (environment === "development" || config.publishPorts ? [...availablePorts(model, environment, config.serviceNames, true).keys()] : []);
       const selected = (await ask({ key: `ports-${environment}`, label: `Host ports for ${environment}`,
         defaultValue: previous.filter(id => candidates.has(id)).join(",") || "none", choices: [...candidates.keys()], multiple: true,
+        hint: environment === "development" ? "Publish ports for tools on this machine. Other containers can use service names on the Docker network."
+          : "Published production ports may be public. Leave them clear when a reverse proxy reaches the app on the Docker network.",
         choiceLabels: Object.fromEntries([...candidates].flatMap(([id, port]) => port.label ? [[id, `${port.label} (${id})`]] : [])) })).trim();
       const ids = !selected || selected === "none" ? [] : selected.split(",").map(id => id.trim());
       selections[environment] = ids;
@@ -241,15 +244,12 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
     options.hostPorts = hostPorts;
   }
   const { config } = await planInitProject(root, options, registry);
-  inform(`Plan: name ${config.name}; Node ${config.node}; ${Object.entries(config.services).map(([g, s]) => `${g}=${s}`).join(", ")}; instances ${config.additionalServices.map(s => s.name).join(", ") || "none"}; processes ${Object.keys(config.processes).join(", ") || "none"}; networks ${JSON.stringify(config.externalNetwork)}; ${config.framework}/${config.deployment}; ${config.packageManager}@${config.packageManagerVersion}; app ${config.workspace?.app ?? "."}; database ${config.services.database ?? "none"}; cache ${config.services.cache ?? "none"}.`);
-  if (Object.keys(config.serviceNames).length) inform(`Compose service names: ${Object.entries(config.serviceNames).map(([key, name]) => `${key}=${name}`).join(", ")}.`);
-  const declaredPackages = { ...rootManifest.dependencies, ...rootManifest.devDependencies, ...manifest.dependencies, ...manifest.devDependencies };
-  for (const service of new Set([...Object.values(config.services), ...config.additionalServices.map(entry => entry.service)])) {
-    const clients = serviceClients[service];
-    if (clients && !clients.some(client => Object.hasOwn(declaredPackages, client))) inform(`${service}: add ${clients.join(" or ")} in the application if needed.`);
+  const rows = setupRows(config, registry);
+  if (config.portPublishing) {
+    rows.push(["Development host ports", config.portPublishing.development.join(", ") || "None"]);
+    rows.push(["Production host ports", config.portPublishing.production.join(", ") || "None"]);
   }
-  if (config.portPublishing) for (const [environment, ids] of Object.entries(config.portPublishing))
-    inform(`${environment} host ports: ${ids.join(", ") || "none"}.`);
+  review("Review setup", ["Setting", "Selection"], rows);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
   const changes: string[] = ["ship.json", "ship launcher", ".dockerignore", ".gitignore", "development and production environment files"];
   const currentDirectory = dockerDirectory(root);
@@ -258,7 +258,7 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
     if (!await exists(path)) changes.push(`create ${DOCKER_DIRECTORY}/${name}`);
     else if (await readFile(path, "utf8") !== content) changes.push(`${options.force || name === "ship.schema.json" ? "update" : "preserve edited"} ${DOCKER_DIRECTORY}/${name}`);
   }
-  inform(`Files: ${changes.join("; ")}.`);
+  inform(`Files: ${changes.join(", ")}.`);
   if (typeof raw.name === "string" && raw.name !== config.name) inform(`WARNING: changing name from ${raw.name} to ${config.name} creates a different Docker project and volume prefix. Existing data remains under the old identity; migrate it explicitly before deploying.`);
   inform(options.force ? "--force will replace generated templates, including edited templates." : "Edited templates are preserved; --force is required to replace them.");
   if (await choose("confirm", "Write ship.json and generated files?", "no", ["yes", "no"]) !== "yes") throw new ProcessError("Initialization cancelled; no files written.", 130);

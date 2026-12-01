@@ -109,7 +109,10 @@ export function availablePorts(model: ComposeModel, environment: Environment, se
     for (const field of publishedOnly ? ["ports"] : ["ports", "expose"]) {
       const entries = service[field];
       if (entries === undefined) continue;
-      if (!Array.isArray(entries)) throw new ConfigError([`Service ${name} ${field} must be a Compose list.`]);
+      if (!Array.isArray(entries)) {
+        if (publishedOnly) continue;
+        throw new ConfigError([`Service ${name} ${field} must be a Compose list.`]);
+      }
       for (const value of entries) {
         const port = describePort(sources.get(name) ?? name, value, environment);
         if (!port) continue;

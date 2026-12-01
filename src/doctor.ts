@@ -13,15 +13,43 @@ import { ConfigError, ProcessError } from "./errors.js";
 
 export interface DoctorCheck { name: string; status: "ok" | "warning" | "error"; message: string; hint?: string }
 export interface DoctorReport { ok: boolean; checks: DoctorCheck[] }
+interface DoctorService { name: string; state: string; health: string; source: string; ports: string }
 const clean = (value: string): string => value.replace(/[\u0000-\u001f\u007f-\u009f]/g, " ").slice(0, 1000);
 function propagateCancellation(error: unknown): void {
   if (error instanceof ProcessError && [130, 143].includes(error.exitCode)) throw new ProcessError("Diagnostics cancelled.", error.exitCode);
 }
-const INSPECT = '{"service":{{json (index .Config.Labels "com.docker.compose.service")}},"oneoff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"state":{{json .State.Status}},"exitCode":{{json .State.ExitCode}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}},"restarts":{{json .RestartCount}}}';
+const INSPECT = '{"service":{{json (index .Config.Labels "com.docker.compose.service")}},"oneoff":{{json (index .Config.Labels "com.docker.compose.oneoff")}},"state":{{json .State.Status}},"exitCode":{{json .State.ExitCode}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}null{{end}},"restarts":{{json .RestartCount}},"ports":{{json .NetworkSettings.Ports}}}';
+
+function serviceSource(service: ComposeModel["services"][string] | undefined): string {
+  if (service?.build) return "Dockerfile";
+  if (typeof service?.image === "string" && /^[a-zA-Z0-9][a-zA-Z0-9/_.:@-]*$/.test(service.image)) return service.image;
+  return "—";
+}
+
+function publishedPorts(ports: unknown): string {
+  if (!ports || typeof ports !== "object" || Array.isArray(ports)) return "—";
+  const bindings = Object.entries(ports).flatMap(([target, entries]) => {
+    if (!/^\d{1,5}\/(tcp|udp|sctp)$/.test(target) || !Array.isArray(entries)) return [];
+    return entries.flatMap((entry: unknown) => {
+      if (!entry || typeof entry !== "object" || !("HostPort" in entry)
+        || typeof entry.HostPort !== "string" || !/^\d{1,5}$/.test(entry.HostPort)) return [];
+      return [`${entry.HostPort} → ${target}`];
+    });
+  });
+  return [...new Set(bindings)].join(", ") || "—";
+}
 
 /** Container probes request status metadata only; resolved Compose configuration stays private in memory. */
 export async function diagnoseProject(root: string, runner: Runner, environment: NodeJS.ProcessEnv = process.env): Promise<DoctorReport> {
+  return (await inspectProject(root, runner, environment)).report;
+}
+
+export async function inspectProject(root: string, runner: Runner, environment: NodeJS.ProcessEnv = process.env): Promise<{
+  report: DoctorReport; project: [string, string][]; checks: DoctorCheck[]; services: DoctorService[];
+}> {
   const checks: DoctorCheck[] = [];
+  const services: DoctorService[] = [];
+  const project: [string, string][] = [];
   const execute: Runner = (args, cwd, options) => runner(args, cwd, { ...options, env: environment });
   const add = (name: string, status: DoctorCheck["status"], message: string, hint?: string) => {
     checks.push({ name: clean(name), status, message: clean(message), ...(hint ? { hint: clean(hint) } : {}) });
@@ -42,6 +70,8 @@ export async function diagnoseProject(root: string, runner: Runner, environment:
     } catch { add("project", "error", "Cannot read a valid ship.json or project files.", "Run ship init, or correct JSON syntax/file permissions and run ship config:test."); }
   }
   if (config) {
+    project.push(["Name", config.name], ["Framework", config.framework], ["Node.js image", config.node],
+      ["Application runtime", config.javascriptRuntime === "bun" ? "Bun" : "Node.js"], ["Package manager", `${config.packageManager}@${config.packageManagerVersion}`]);
     try {
       const registry = await loadExtensions(root, config.extensions);
       const problems = [
@@ -106,6 +136,7 @@ export async function diagnoseProject(root: string, runner: Runner, environment:
       if (known.size !== expected.size) add("compose-profiles", "warning", "Profiled services are checked when present; absent profiled services are not reported as missing.", "Review profile activation separately. Doctor does not establish which optional services you intend to start.");
     } catch (error) { propagateCancellation(error); add("development-compose", "error", "Could not validate the effective development Compose configuration.", "Check the selected override YAML, interpolation variables, referenced files and service dependencies. Container checks are skipped because the effective project identity is unknown; raw Compose output is omitted."); }
   }
+  const systemChecks = [...checks];
   if (config && projectName && daemon && compose) {
     try {
       const ids = (await execute(["docker", "ps", "--all", "--filter", `label=com.docker.compose.project=${projectName}`, "--format", "{{.ID}}"], probeRoot, { capture: true })).trim().split(/\s+/).filter(Boolean);
@@ -116,12 +147,14 @@ export async function diagnoseProject(root: string, runner: Runner, environment:
         if (!row || typeof row !== "object" || !("service" in row) || typeof row.service !== "string" || !("state" in row) || typeof row.state !== "string") throw new Error("Invalid container metadata");
         if ("oneoff" in row && String(row.oneoff).toLowerCase() === "true") continue;
         const service = clean(row.service);
+        const health = "health" in row && typeof row.health === "string" ? row.health : "";
+        services.push({ name: service, state: clean(row.state), health: clean(health) || "—",
+          source: serviceSource(model?.services[row.service]), ports: publishedPorts("ports" in row ? row.ports : undefined) });
         const logs = `Run ship logs ${service} and review docs/recovery.md.`;
         seen.add(row.service);
         if (known && !known.has(row.service)) {
           add(service, "warning", "Container belongs to this project but is absent from the current configuration.", "Review renamed/removed services and stop the old stack before applying a service rename."); continue;
         }
-        const health = "health" in row && typeof row.health === "string" ? row.health : "";
         const exit = "exitCode" in row && typeof row.exitCode === "number" ? row.exitCode : 0;
         const restarts = "restarts" in row && typeof row.restarts === "number" ? row.restarts : 0;
         if (health === "unhealthy") add(service, "error", `${row.state}; healthcheck is unhealthy.`, mongoNames.has(row.service)
@@ -133,10 +166,17 @@ export async function diagnoseProject(root: string, runner: Runner, environment:
         else add(service, "ok", `Running; ${health === "healthy" ? "healthy" : "no healthcheck"}; restart count ${restarts}.`);
       }
       if (!seen.size) add("stack", "warning", "No development service containers found for this project.", "Run ship up to start the development stack.");
-      else for (const name of expected ?? []) if (!seen.has(name)) add(name, "warning", "Expected development service container is missing.", "Run ship up after correcting project configuration.");
-    } catch (error) { propagateCancellation(error); add("stack", "error", "Could not read project container status.", "Check Docker daemon access and rerun ship doctor. No container logs or environment values are included in this report."); }
+      for (const name of expected ?? []) if (!seen.has(name)) {
+        services.push({ name, state: "missing", health: "—", source: serviceSource(model?.services[name]), ports: "—" });
+        if (seen.size) add(name, "warning", "Expected development service container is missing.", "Run ship up after correcting project configuration.");
+      }
+    } catch (error) {
+      propagateCancellation(error);
+      services.length = 0;
+      add("stack", "error", "Could not read project container status.", "Check Docker daemon access and rerun ship doctor. No container logs or environment values are included in this report.");
+    }
   }
-  return { ok: !checks.some(check => check.status === "error"), checks };
+  return { report: { ok: !checks.some(check => check.status === "error"), checks }, project, checks: systemChecks, services };
 }
 
 export function formatDoctor(report: DoctorReport): string {

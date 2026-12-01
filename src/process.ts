@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { ProcessError } from "./errors.js";
+import { paint, useColor } from "./terminal.js";
 
 export interface RunOptions { capture?: boolean; env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number; outputFd?: number }
 export type Runner = (args: readonly string[], cwd: string, options?: RunOptions) => Promise<string>;
@@ -58,14 +59,14 @@ export async function buildImages(args: readonly string[], cwd: string, runner: 
   const path = join(directory, "build.log");
   try {
     const log = await open(path, "w+");
-    const animate = process.stdin.isTTY && process.stdout.isTTY && process.env.CI === undefined && process.env.TERM !== "dumb";
+    const animate = process.stdin.isTTY && useColor() && process.env.CI === undefined;
     const frames = [..."⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏"];
     let frame = 0, detail = "", reading = false, stopped = false, secondLine = false;
     const draw = () => {
-      const lines = "\r\x1b[2K" + frames[frame++ % frames.length] + " " + message;
+      const lines = "\r\x1b[2K" + paint("cyan", frames[frame++ % frames.length]!) + " " + message;
       const width = Math.max(0, (process.stdout.columns ?? 80) - 3);
       const status = detail.slice(0, width);
-      process.stdout.write(lines + (status || secondLine ? "\n\r\x1b[2K" + (status ? "  \x1b[2m" + status + "\x1b[0m" : "") + "\x1b[1A" : ""));
+      process.stdout.write(lines + (status || secondLine ? "\n\r\x1b[2K" + (status ? "  " + paint("dim", status) : "") + "\x1b[1A" : ""));
       secondLine ||= !!status;
     };
     const refresh = async () => {

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
-import { diagnoseProject, formatDoctor } from '../dist/doctor.js';
+import { diagnoseProject, formatDoctor, inspectProject } from '../dist/doctor.js';
 import { initProject } from '../dist/init.js';
 import { ProcessError } from '../dist/errors.js';
 import { run } from '../dist/process.js';
@@ -68,6 +68,22 @@ test('doctor recognizes profiled services without falsely reporting absent optio
   assert.ok(report.checks.some(c => c.name === 'compose-profiles'));
   assert.ok(!report.checks.some(c => c.name === 'debug'));
   assert.doesNotMatch(JSON.stringify(report), /private-profile/);
+});
+
+test('doctor exposes a display-only service table with actual published ports and recovery details', async t => {
+  const { root, cfg } = await fixture(t);
+  const m = mock({ effective: { name: cfg.name, services: { app: {}, worker: {} } }, rows: [
+    { service: 'app', state: 'running', health: 'unhealthy', ports: { '3000/tcp': [{ HostIp: 'private-host', HostPort: '4040' }] } },
+    { service: 'worker', state: 'running', oneoff: 'True' },
+  ] });
+  const result = await inspectProject(root, m.runner);
+  assert.deepEqual(Object.keys(result.report), ['ok', 'checks']);
+  assert.equal(result.report.ok, false);
+  assert.match(result.report.checks.find(check => check.name === 'app').hint, /ship logs app/);
+  assert.deepEqual(result.services.map(({ name, state, health, ports }) => [name, state, health, ports]), [
+    ['app', 'running', 'unhealthy', '4040 → 3000/tcp'], ['worker', 'missing', '—', '—'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(result), /private-host/);
 });
 
 test('doctor omits raw merge failures, skips ambiguous scope and propagates cancellation', async t => {
