@@ -94,6 +94,7 @@ test('init renders a review and a persistent, redacted summary in rich and plain
   assert.equal(/\x1b\[[\d;]*m/.test(result.output), !noColor);
   const output = stripVTControlCharacters(result.output);
   assert.match(output, /Generic Node\.js application/);
+  assert.match(output, /Full-stack web apps[\s\S]*Frontend apps[\s\S]*Static site generators[\s\S]*VitePress[^\r\n]*\r?\n[^\r\n]*Gatsby[\s\S]*Backends and APIs/);
   assert.match(output, /Review setup/);
   assert.match(output, /Cache provider[\s\S]*\bNone\b[\s\S]*Add a named service instance/);
   assert.doesNotMatch(output, /← Back|External networks \(comma-separated\)[^\r\n]*\bnone\b/i);
@@ -122,12 +123,15 @@ test('help colors command names only when terminal colors are enabled', skipPty,
  const rich = await probe(cwd, { command: '--help' });
  const plain = await probe(cwd, { command: '--help', noColor: true });
  const usage = await probe(cwd, { command: 'help', args: ['logs'] });
+ const initUsage = await probe(cwd, { command: 'help', args: ['init'], noColor: true });
  for (const result of [rich, plain, usage]) assert.equal(result.exit, 0);
  for (const command of ['init', 'package-manager', 'logs', 'check', 'release']) {
   assert.ok(rich.output.includes(`\x1b[1m\x1b[95m${command}\x1b[39m`), command);
  }
  assert.match(usage.output, /ship \x1b\[1m\x1b\[95mlogs/);
  assert.match(usage.output, /\x1b\[96m--follow/);
+ assert.equal(initUsage.exit, 0);
+ assert.match(initUsage.output, /Static site generators\r?\n    vitepress, gatsby, astro/);
  assert.doesNotMatch(plain.output, /config:test/);
  assert.doesNotMatch(plain.output, /\x1b\[/);
  assert.equal(stripVTControlCharacters(rich.output), plain.output);

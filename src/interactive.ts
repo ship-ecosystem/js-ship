@@ -17,10 +17,22 @@ import { buildProjectCompose } from "./compose.js";
 import { availablePorts, localPortAvailable, portNumber } from "./ports.js";
 import { parseEnv } from "./production.js";
 import { DOCKER_DIRECTORY, dockerDirectory } from "./layout.js";
-import { deploymentLabels, frameworkLabel, runtimeLabels, serviceGroupLabel, serviceGroups, setupRows } from "./init-summary.js";
+import { deploymentLabels, runtimeLabels, serviceGroupLabel, serviceGroups, setupRows } from "./init-summary.js";
+import { frameworkGroups, frameworkLabel } from "./framework-choices.js";
 import type { table } from "./terminal.js";
 
-export interface InitQuestion { key: string; label: string; defaultValue: string; choices?: readonly string[]; choiceLabels?: Readonly<Record<string, string>>; hint?: string; emptyValue?: string; multiple?: boolean; validate?: (value: string) => boolean }
+export interface InitQuestion {
+  key: string;
+  label: string;
+  defaultValue: string;
+  choices?: readonly string[];
+  choiceGroups?: readonly { label: string; choices: readonly string[] }[];
+  choiceLabels?: Readonly<Record<string, string>>;
+  hint?: string;
+  emptyValue?: string;
+  multiple?: boolean;
+  validate?: (value: string) => boolean;
+}
 export type AskInit = (question: InitQuestion) => Promise<string>;
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === "object" && !Array.isArray(value);
 const text = (value: unknown, fallback = ""): string => typeof value === "string" ? value : fallback;
@@ -35,7 +47,7 @@ export async function interactiveInitOptions(root: string, supplied: InitOptions
 async function collectInitOptions(root: string, supplied: InitOptions, ask: AskInit, inform: (message: string) => void, review: typeof table): Promise<InitOptions> {
   const options = { ...supplied };
   const choose = async (key: string, label: string, fallback: string, choices?: readonly string[], valid?: (value: string) => boolean,
-    presentation?: Pick<InitQuestion, "choiceLabels" | "hint" | "emptyValue">): Promise<string> => {
+    presentation?: Pick<InitQuestion, "choiceGroups" | "choiceLabels" | "hint" | "emptyValue">): Promise<string> => {
     for (;;) {
       const answer = (await ask({ key, label, defaultValue: fallback, ...(choices ? { choices } : {}), ...(valid ? { validate: valid } : {}), ...presentation })).trim() || fallback;
       if ((!choices || choices.includes(answer)) && (!valid || valid(answer))) return answer;
@@ -62,9 +74,13 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   const manifest = workspace ? await readManifest(appRoot) : rootManifest;
   const registry = await loadExtensions(root, parseConfig({ extensions: raw.extensions }, root).extensions);
   const changedWorkspace = options.workspace !== undefined && options.workspace !== existingWorkspace;
-  if (options.framework === undefined) options.framework = await choose("framework", "Framework (--framework)",
-    (!changedWorkspace ? text(raw.framework) : "") || detectFramework(manifest), [...registry.adapters.keys()], undefined,
-    { choiceLabels: Object.fromEntries([...registry.adapters].map(([key, adapter]) => [key, frameworkLabel(adapter)])) });
+  if (options.framework === undefined) {
+    const choiceGroups = frameworkGroups(registry.adapters.keys());
+    const choiceLabels = Object.fromEntries([...registry.adapters].map(([key, adapter]) => [key, frameworkLabel(adapter)]));
+    options.framework = await choose("framework", "Framework (--framework)",
+      (!changedWorkspace ? text(raw.framework) : "") || detectFramework(manifest),
+      choiceGroups.flatMap(group => group.choices), undefined, { choiceGroups, choiceLabels });
+  }
   const adapter = adapterFor({ framework: options.framework }, registry);
   const inferred = adapter.defaultDeployment ?? defaultDeployment(options.framework);
   const sameFramework = !changedWorkspace && (raw.framework === undefined || raw.framework === options.framework);

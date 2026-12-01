@@ -23,6 +23,7 @@ import { nodeRuntimeProblem } from "./runtime-version.js";
 import { startupTimeout, waitForStack } from "./runtime.js";
 import { prepareDevelopmentRun } from "./development-run.js";
 import { builtinAdapters } from "./adapters.js";
+import { frameworkGroups } from "./framework-choices.js";
 import { detail, diagnostics, failure, heading, paint, success, table, terminalText } from "./terminal.js";
 
 const initUsage = `[--database PROVIDER|none] [--cache PROVIDER|none] [--force]
@@ -82,7 +83,10 @@ function printHelp(command?: string): void {
     console.log(`${usage} ship ${paint(commandStyle, command)}${entry.args ? ` ${highlightFlags(entry.args)}` : ""}\n\n${entry.description}`);
     if (command === "init") {
       heading("Framework adapters");
-      detail([...builtinAdapters.keys()].join(", "));
+      for (const { label, choices } of frameworkGroups(builtinAdapters.keys())) {
+        console.log(`  ${paint("cyanBright", label)}`);
+        console.log(`    ${choices.join(", ")}`);
+      }
     }
     return;
   }

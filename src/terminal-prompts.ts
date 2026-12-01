@@ -2,7 +2,7 @@ import { createInterface, emitKeypressEvents } from "node:readline";
 import type { AskInit } from "./interactive.js";
 import { BACK } from "./wizard.js";
 import { ProcessError } from "./errors.js";
-import { heading, detail, terminalText, useColor } from "./terminal.js";
+import { heading, detail, paint, terminalText, useColor } from "./terminal.js";
 import { wizardFooter } from "./wizard-footer.js";
 
 export interface TerminalPrompter { ask: AskInit; inform(message: string): void; close(): void }
@@ -56,13 +56,20 @@ export async function terminalInitPrompter(title = initTitle): Promise<TerminalP
       if (footer && !footer.active) prompts.log.info("Ctrl+U Back · Ctrl+C Cancel", { output });
       if (question.hint) prompts.log.info(question.hint, { output });
       const common = { message: terminalText(question.label), signal: active.signal, output };
-      const choices = question.choices?.map(value => ({ value, label: choiceLabel(question, value) }));
+      const option = (value: string) => ({ value, label: choiceLabel(question, value) });
+      const choices = question.choices?.map(option);
       let answer: string | string[] | symbol;
       try {
         if (question.multiple && choices) answer = await prompts.multiselect({ ...common, required: false, showInstructions: !footer?.active,
           options: choices, initialValues: question.defaultValue === "none" ? [] : question.defaultValue.split(",").filter(v => question.choices!.includes(v)) });
-        else if (choices) answer = await prompts.select({ ...common,
-          options: choices, initialValue: question.defaultValue, showInstructions: !footer?.active });
+        else if (choices) {
+          const groupedChoices = question.choiceGroups?.flatMap(({ label, choices }) => [
+            { value: Symbol(label), label: paint(["bold", "cyanBright"], terminalText(label)), disabled: true },
+            ...choices.map(option),
+          ]);
+          answer = await prompts.select<string | symbol>({ ...common,
+            options: groupedChoices ?? choices, initialValue: question.defaultValue, showInstructions: !footer?.active });
+        }
         else answer = await prompts.text({ ...common, initialValue: question.defaultValue === question.emptyValue ? "" : question.defaultValue,
           validate: value => !question.validate || question.validate(value?.trim() || question.emptyValue || question.defaultValue) ? undefined : "Enter a valid value." });
       } finally { active = undefined; }
@@ -98,8 +105,15 @@ function plainPrompter(title: string, wizard: boolean, cancelled: string): Termi
     inform: message => detail(message),
     ask: async question => {
       if (question.hint) detail(question.hint);
-      if (question.choices?.length) process.stdout.write(question.choices.map((choice, i) =>
-        `  ${i + 1}. ${choiceLabel(question, choice)}${choice === question.defaultValue ? " (default)" : ""}`).join("\n") + "\n");
+      if (question.choices?.length) {
+        let number = 0;
+        const indent = question.choiceGroups ? "    " : "  ";
+        const entry = (choice: string) =>
+          `${indent}${++number}. ${choiceLabel(question, choice)}${choice === question.defaultValue ? " (default)" : ""}`;
+        const menu = question.choiceGroups?.flatMap(({ label, choices }) => [`  ${terminalText(label)}`, ...choices.map(entry)])
+          ?? question.choices.map(entry);
+        process.stdout.write(menu.join("\n") + "\n");
+      }
       const defaultValue = question.choices && question.defaultValue === "none" ? "None"
         : question.defaultValue === question.emptyValue ? "" : terminalText(question.defaultValue);
       const initial = keyNavigation && question.emptyValue !== undefined ? defaultValue : "";

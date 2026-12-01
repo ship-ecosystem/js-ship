@@ -1,8 +1,9 @@
 import { basename } from "node:path";
-import type { ComposeModel, ExtensionRegistry, FrameworkAdapter, ShipConfig } from "./contracts.js";
+import type { ComposeModel, ExtensionRegistry, ShipConfig } from "./contracts.js";
 import type { EnvironmentUpdate } from "./environment.js";
 import { availablePorts } from "./ports.js";
 import { detail, heading, success, table } from "./terminal.js";
+import { frameworkLabel } from "./framework-choices.js";
 
 export interface InitSummary {
   config: ShipConfig;
@@ -21,15 +22,6 @@ export const serviceGroups: Readonly<Record<string, string>> = {
 
 export const deploymentLabels = { node: "Application server", static: "Static files" };
 export const runtimeLabels = { node: "Node.js", bun: "Bun" };
-const frameworkNames = new Map([
-  ["next", "Next.js"], ["nuxt", "Nuxt"], ["sveltekit", "SvelteKit"], ["astro", "Astro"],
-  ["angular", "Angular"], ["tanstack-start", "TanStack Start"], ["gatsby", "Gatsby"],
-]);
-
-export function frameworkLabel(adapter: FrameworkAdapter): string {
-  return adapter.label === adapter.key ? frameworkNames.get(adapter.key) ?? adapter.label : adapter.label;
-}
-
 export function setupRows(config: ShipConfig, registry: ExtensionRegistry): [string, string][] {
   const networks = config.externalNetwork;
   const adapter = registry.adapters.get(config.framework);
