@@ -30,6 +30,18 @@ wizard suggests existing worker/queue/scheduler/realtime scripts; extensions can
 provide richer suggestions. No handler or authentication implementation is invented
 or installed. Scripts/argv run in the selected workspace app directory.
 
+### BullMQ
+
+Declare BullMQ as a production dependency and connect using `REDIS_URL`.
+The wizard offers scripts named `queue:work` and `queue:schedule` when
+the project declares BullMQ. Handle `SIGTERM` with `await worker.close()`
+so active jobs can finish during deploys.
+
+Register schedules through `upsertJobScheduler` with a stable ID. If
+registration exits after updating Redis, use `deployCommands` to run it
+once per deployment. Use a production process for a scheduler that stays
+running. Bull Board is the optional dashboard.
+
 Shell strings run with `sh -c` **inside the container**. Argv lists preserve literal
 arguments, including empty arguments and dollar signs. Use argv unless shell syntax
 is intentional. Keep long-running commands in the foreground. The entrypoint

@@ -137,6 +137,10 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   }
   options.processes = options.processes ?? (object(raw.processes) ? raw.processes as import("./contracts.js").ShipConfig["processes"] : {});
   if (options.deployment === "node") {
+    if ((manifest.dependencies?.bullmq || manifest.dependencies?.["@nestjs/bullmq"]) &&
+      options.cache !== "redis" && options.cache !== "valkey") {
+      inform("BullMQ needs a Redis or Valkey connection. Select one or supply REDIS_URL for your external service.");
+    }
     if (Object.keys(options.processes).length && supplied.processes === undefined) {
       const retained = await ask({ key: "keepProcesses", label: "Keep production processes", defaultValue: Object.keys(options.processes).join(","), choices: Object.keys(options.processes), multiple: true });
       options.processes = Object.fromEntries(Object.entries(options.processes).filter(([name]) => retained.split(",").includes(name)));

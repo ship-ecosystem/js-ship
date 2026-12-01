@@ -7,6 +7,19 @@ import { buildProjectCompose } from '../dist/compose.js';
 import { cp, mkdtemp, rm, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
+import { scriptProcessSuggestions } from '../dist/adapter-capabilities.js';
+import { parseConfig } from '../dist/config.js';
+
+test('BullMQ guidance discovers explicit worker and scheduler scripts', () => {
+ const config = parseConfig({ name: 'queue' }, '/project');
+ const suggestions = scriptProcessSuggestions(config, {
+  dependencies: { bullmq: '5.81.6' },
+  scripts: { 'queue:worker': 'node worker.mjs', 'queue:schedule': 'node scheduler.mjs', start: 'node app.mjs' },
+ });
+ assert.match(suggestions['queue-worker'].label, /BullMQ worker/);
+ assert.deepEqual(suggestions['queue-schedule'].definition, ['npm', 'run', 'queue:schedule']);
+ assert.equal(suggestions.start, undefined);
+});
 
 test('back navigation preserves earlier answers and recomputes conditional branches', async () => {
  const seen = []; let branches = 0, reviews = 0;

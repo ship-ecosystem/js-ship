@@ -4,6 +4,15 @@ export interface ProcessSuggestion { label: string; definition: ProcessConfig }
 export interface ReleaseDescription { health?: string | null; urlSetting?: string | null; requiredEnv?: readonly string[]; console?: Readonly<Record<string, readonly string[]>> }
 export function scriptProcessSuggestions(config: ShipConfig, manifest: ProjectManifest): Record<string, ProcessSuggestion> {
   if (config.deployment === "static") return {};
-  return Object.fromEntries(Object.keys(manifest.scripts ?? {}).filter(name => /^(?:worker|queue(?::work)?|schedule(?:r)?|realtime|socket(?:s)?|ws)(?::[a-z0-9_-]+)?$/.test(name))
-    .map(script => [script.replaceAll(":", "-"), { label: `package script ${script}`, definition: scriptCommand(config, script) }]));
+  const queue = !!(manifest.dependencies?.bullmq || manifest.dependencies?.["@nestjs/bullmq"]);
+  const suggestions: Record<string, ProcessSuggestion> = {};
+  for (const script of Object.keys(manifest.scripts ?? {})) {
+    const worker = /^(?:worker|queue:work(?:er)?|bullmq:work(?:er)?)(?::[a-z0-9_-]+)?$/.test(script);
+    const scheduler = /^(?:schedule(?:r)?|(?:queue|bullmq):schedule(?:r)?)(?::[a-z0-9_-]+)?$/.test(script);
+    const other = /^(?:queue|realtime|socket(?:s)?|ws)(?::[a-z0-9_-]+)?$/.test(script);
+    if (!worker && !scheduler && !other) continue;
+    const label = queue && (worker || scheduler) ? `BullMQ ${worker ? "worker" : "scheduler"} (${script})` : `package script ${script}`;
+    suggestions[script.replaceAll(":", "-")] = { label, definition: scriptCommand(config, script) };
+  }
+  return suggestions;
 }
