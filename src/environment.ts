@@ -1,5 +1,5 @@
-import { chmod, readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import type { ComposeModel } from "./contracts.js";
 import { exists } from "./config.js";
 import { parseEnv } from "./production.js";
@@ -32,40 +32,72 @@ export function environmentDefaults(model: ComposeModel): Record<string, string>
   visit(model);
   return values;
 }
-/** Append missing names only. Project-owned values and comments are preserved. */
-async function appendEnvironment(path: string, values: Record<string, string>, privateFile = false): Promise<void> {
-  const current = await exists(path) ? await readFile(path, "utf8") : "";
-  const declared = parseEnv(current);
-  const entries = Object.entries(values).filter(([key]) => !Object.hasOwn(declared, key));
-  if (!entries.length) return;
-  const added = entries.sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key}=${JSON.stringify(value)}`).join("\n");
-  await writeFile(path, `${current}${current && !current.endsWith("\n") ? "\n" : ""}\n# JavaScript Ship — review values before use\n${added}\n`, { mode: privateFile ? 0o600 : 0o644 });
-  if (privateFile) await chmod(path, 0o600);
-}
-export async function writeEnvironmentExamples(root: string, development: ComposeModel, production: ComposeModel, additionalRequired: readonly string[] = []): Promise<void> {
-  const defaults = environmentDefaults(development);
-  const required = new Set([...JSON.stringify(production).matchAll(/\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*):\?/g)].flatMap(m => m[1] ? [m[1]] : []));
-  for (const key of additionalRequired) { required.add(key); defaults[key] ??= ""; }
-  await appendEnvironment(resolve(root, ".env"), defaults, true);
-  await appendEnvironment(resolve(root, ".env.example"), defaults);
-  await appendEnvironment(resolve(root, ".env.production.example"), Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, required.has(key) ? "CHANGE_ME" : value])));
+const browserSetting = /(?:^|_)(?:PW_TEST_CONNECT_WS_ENDPOINT|PLAYWRIGHT_BASE_URL|PLAYWRIGHT_WS_URL|SELENIUM_REMOTE_URL|CYPRESS_BASE_URL|CYPRESS_INSTALL_BINARY)$/;
+const sensitive = /(?:PASSWORD|PASSWD|SECRET|TOKEN|API_KEY|ACCESS_KEY|PRIVATE_KEY|_AUTH)(?:_|$)/i;
+const managed = /(?:^|_)(?:DB_HOST|DB_PORT|MONGODB_HOST|MONGODB_PORT|REDIS_HOST|REDIS_PORT|REDIS_URL|MEMCACHED_HOST|MEMCACHED_PORT|MAIL_HOST|MAIL_PORT|RABBITMQ_HOST|RABBITMQ_PORT|ELASTICSEARCH_HOST|MEILISEARCH_HOST|TYPESENSE_HOST|TYPESENSE_PORT|AWS_ENDPOINT)$/;
+const assignment = /^([\uFEFF \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*)([^\r\n]*)/gm;
+const trailingComment = /^(?:"(?:\\.|[^"\\])*"|'[^']*'|[^#]*?)([ \t]+#.*)$/;
+const quoteEnv = (value: string) => JSON.stringify(value).replaceAll("$", "\\$");
+
+function managedConnections(model: ComposeModel, app: string): Record<string, string> {
+  return Object.fromEntries(Object.entries(model.services[app]?.environment ?? {}).filter(([key, value]) =>
+    typeof value === "string" && value !== "" && !value.includes("$") && (managed.test(key) || browserSetting.test(key))));
 }
 
-/** Update only the last assignment for settings explicitly chosen in the port wizard. */
-export async function updateHostPorts(path: string, values: Record<string, string>, privateFile = false): Promise<void> {
-  if (!Object.keys(values).length) return;
-  await appendEnvironment(path, values, privateFile);
-  const current = await readFile(path, "utf8");
-  const parsed = parseEnv(current);
-  let updated = current;
-  for (const [key, value] of Object.entries(values)) {
-    if (parsed[key] === value) continue;
-    const matches = [...updated.matchAll(new RegExp(`^([\\uFEFF \\t]*(?:export[ \\t]+)?${key}[ \\t]*=[ \\t]*)([^\\r\\n]*)`, "gm"))];
-    const last = matches.at(-1);
-    if (last) {
-      const comment = /[ \t]+#.*$/.exec(last[2]!)?.[0] ?? "";
-      updated = updated.slice(0, last.index) + last[1] + JSON.stringify(value) + comment + updated.slice(last.index + last[0].length);
-    }
+interface EnvironmentUpdate { file: string; added: string[]; updated: string[]; removed: string[] }
+async function reconcile(path: string, defaults: Record<string, string>, changes: Record<string, string>,
+  options: { privateFile?: boolean; production?: boolean; initial?: string } = {}): Promise<EnvironmentUpdate> {
+  const present = await exists(path);
+  const destination = present ? await realpath(path) : path;
+  const current = present ? await readFile(destination, "utf8") : options.initial ?? "";
+  const declared = parseEnv(current);
+  const eol = current.includes("\r\n") ? "\r\n" : "\n";
+  const removed = options.production ? Object.keys(declared).filter(key => browserSetting.test(key)) : [];
+  const missing = Object.entries({ ...defaults, ...changes }).filter(([key]) => !Object.hasOwn(declared, key));
+  const updated = Object.keys(changes).filter(key => Object.hasOwn(declared, key) && declared[key] !== changes[key]);
+  const last = new Map([...current.matchAll(assignment)].map(match => [match[2]!, match.index]));
+  let contents = current.replace(assignment, (line: string, prefix: string, key: string, value: string, index: number) => {
+    const comment = trailingComment.exec(value)?.[1] ?? "";
+    if (removed.includes(key)) return comment.trimStart();
+    return updated.includes(key) && last.get(key) === index ? prefix + quoteEnv(changes[key]!) + comment : line;
+  });
+  const added = missing.map(([key]) => key);
+  if (missing.length) {
+    const section = missing.sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => `${key}=${quoteEnv(value)}`).join(eol);
+    contents += `${contents && !contents.endsWith("\n") ? eol : ""}${eol}# JavaScript Ship${eol}${section}${eol}`;
   }
-  if (updated !== current) await writeFile(path, updated);
+  if (contents !== current || (!present && contents)) {
+    const mode = options.privateFile ? 0o600 : present ? (await stat(destination)).mode & 0o777 : 0o644;
+    const directory = await mkdtemp(join(dirname(destination), ".ship-env-"));
+    try {
+      const pending = join(directory, "env");
+      await writeFile(pending, contents, { mode });
+      await rename(pending, destination);
+    } finally { await rm(directory, { recursive: true, force: true }); }
+  }
+  return { file: path, added, updated, removed };
+}
+
+export async function writeProjectEnvironment(root: string, development: ComposeModel, production: ComposeModel, app: string,
+  additionalRequired: readonly string[] = [], hostPorts?: Partial<Record<"development" | "production", Record<string, string>>>): Promise<EnvironmentUpdate[]> {
+  const path = (file: string) => resolve(root, file);
+  const example = await exists(path(".env.example")) ? await readFile(path(".env.example"), "utf8") : "";
+  const devManaged = { ...managedConnections(development, app), ...hostPorts?.development };
+  const prodManaged = { ...managedConnections(production, app), ...hostPorts?.production };
+  const productionValues = environmentDefaults(production);
+  const required = new Set([...composeVariables(JSON.stringify(production))].filter(v => v.required).map(v => v.name));
+  for (const key of additionalRequired) required.add(key);
+  for (const key of required) productionValues[key] = "CHANGE_ME";
+  for (const key of Object.keys(productionValues)) if (browserSetting.test(key)) delete productionValues[key];
+  const developmentValues = environmentDefaults(development);
+  const results = [await reconcile(path(".env"), developmentValues, devManaged, { privateFile: true, initial: example })];
+  const current = await exists(path(".env")) ? parseEnv(await readFile(path(".env"), "utf8")) : {};
+  const placeholders = Object.fromEntries(Object.keys(current).filter(key => !browserSetting.test(key)).map(key => [key, ""]));
+  const exampleDefaults = Object.fromEntries(Object.entries({ ...placeholders, ...developmentValues }).map(([key, value]) => [key, sensitive.test(key) ? "" : value]));
+  results.push(await reconcile(path(".env.example"), exampleDefaults, devManaged));
+  results.push(await reconcile(path(".env.production"), productionValues, prodManaged, { privateFile: true, production: true }));
+  const productionPlaceholders = Object.fromEntries(Object.entries(placeholders).filter(([key]) =>
+    !Object.hasOwn(developmentValues, key) && !Object.hasOwn(devManaged, key)));
+  results.push(await reconcile(path(".env.production.example"), { ...productionPlaceholders, ...productionValues }, prodManaged, { production: true }));
+  return results;
 }

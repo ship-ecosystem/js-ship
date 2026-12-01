@@ -19,7 +19,8 @@ export function parseEnv(text: string): Record<string, string> {
     } else if (raw.startsWith('"')) {
       const quoted = /^"((?:\\.|[^"\\])*)"/.exec(raw);
       if (!quoted) throw new ConfigError([`Unclosed quote for ${key} in production environment.`]);
-      value = quoted[1]!.replace(/\\(["\\$])/g, "$1").replaceAll("\\n", "\n");
+      const escapes: Record<string, string> = { '"': '"', "\\": "\\", "$": "$", n: "\n", r: "\r", t: "\t" };
+      value = quoted[1]!.replace(/\\(.)/g, (escaped, character: string) => escapes[character] ?? escaped);
     } else value = raw.replace(/\s+#.*$/, "").trim();
     values[key] = value;
   }

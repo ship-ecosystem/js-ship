@@ -80,9 +80,10 @@ ship down
 ```
 
 Init publishes `ship.json`, Dockerfiles, entrypoints, offline editor schema and
-framework helpers under `ship/`. Commit these and the lockfile. Missing development
-settings are appended to `.env`/`.env.example`; `.env.production.example` contains
-placeholders for required production settings. Existing values/comments survive.
+framework helpers under `ship/`. Commit these and the lockfile. Init fills in
+development defaults and prepares production settings from the production stack.
+Set any `CHANGE_ME` values in `.env.production` before building. Init preserves
+custom settings and comments while updating Ship-managed connection endpoints.
 Do not commit `.env`, `.env.production`, private registry configuration or build secrets.
 
 ## Commands

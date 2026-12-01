@@ -1,5 +1,5 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { exists, parseConfig, readJson, readManifest } from "./config.js";
 import { ConfigError } from "./errors.js";
 import { adapterFor, detectFramework } from "./adapters.js";
@@ -10,7 +10,7 @@ import { DEFAULT_NPM_VERSION, detectPackageManager, EXACT_VERSION, manifestManag
 import { renderTemplates, templateProblems } from "./templates.js";
 import { angularSettings } from "./angular.js";
 import { applicationRoot, containedDirectory, resolveWorkspace } from "./workspaces.js";
-import { writeEnvironmentExamples, updateHostPorts } from "./environment.js";
+import { writeProjectEnvironment } from "./environment.js";
 import { BUILD_EXCLUSIONS } from "./build-environment.js";
 import { defaultDeployment } from "./framework-profiles.js";
 
@@ -97,7 +97,7 @@ export async function planInitProject(root: string, options: InitOptions = {}, r
   return { config, registry, existing };
 }
 
-export async function initProject(root: string, options: InitOptions = {}, registry?: ExtensionRegistry): Promise<ShipConfig> {
+export async function initProject(root: string, options: InitOptions = {}, registry?: ExtensionRegistry, report?: (message: string) => void): Promise<ShipConfig> {
   const { config, registry: selectedRegistry, existing } = await planInitProject(root, options, registry);
   const requiredEnv = adapterFor(config, selectedRegistry).describeRelease?.(config, root)?.requiredEnv ?? [];
   // All validation happens before publishing any files.
@@ -119,12 +119,11 @@ export async function initProject(root: string, options: InitOptions = {}, regis
     await writeFile(ignorePath, `${ignore}\n# Keep credential exclusions after negation rules.\n${BUILD_EXCLUSIONS.join("\n")}\n`);
   }
   await appendRules(resolve(root, ".gitignore"), [".ship-secrets/", ".npmrc", "node_modules/", ".env", ".env.*", "!.env.example", "!.env.production.example", "dist/ship/", "ship/.gatsby-static.json", "ship/docker-compose.generated.yml", "ship/docker-compose.production.yml"]);
-  await writeEnvironmentExamples(root, await buildProjectCompose(config, root, "development", "local", selectedRegistry), await buildProjectCompose(config, root, "production", "local", selectedRegistry), requiredEnv);
-  if (options.hostPorts) {
-    await updateHostPorts(resolve(root, ".env"), options.hostPorts.development, true);
-    await updateHostPorts(resolve(root, ".env.example"), options.hostPorts.development);
-    await updateHostPorts(resolve(root, ".env.production"), options.hostPorts.production, true);
-    await updateHostPorts(resolve(root, ".env.production.example"), options.hostPorts.production);
+  const updates = await writeProjectEnvironment(root, await buildProjectCompose(config, root, "development", "local", selectedRegistry),
+    await buildProjectCompose(config, root, "production", "local", selectedRegistry), config.serviceNames.app ?? "app", requiredEnv, options.hostPorts);
+  for (const { file, added, updated, removed } of updates) {
+    const details = Object.entries({ added, updated, removed }).filter(([, keys]) => keys.length).map(([action, keys]) => `${action} ${keys.join(", ")}`);
+    if (details.length) report?.(`${relative(root, file)} · ${details.join(" · ")}`);
   }
   return config;
 }

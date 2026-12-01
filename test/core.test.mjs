@@ -141,6 +141,28 @@ test('production validation rejects missing/default secrets without revealing va
 test('environment parsing handles quoted comments, export, BOM and CRLF', () => {
   assert.deepEqual({ ...parseEnv('\uFEFFexport A="hello # world"\r\nB=ok # comment\nC=\'literal$\'\n') }, { A: 'hello # world', B: 'ok', C: 'literal$' });
   assert.throws(() => parseEnv('A="unclosed'), /Unclosed/);
+  const literal = 'one\\ntwo\nthree "quoted"';
+  assert.equal(parseEnv(`VALUE=${JSON.stringify(literal)}`).VALUE, literal);
+});
+
+test('init refreshes selected endpoints while retaining private values and dotenv comments', async t => {
+  const root = await project(t);
+  await writeFile(join(root, '.env'), '\uFEFFexport DB_HOST="old # host" # keep this\r\nAPP_TOKEN=private-value\r\nDB_PASSWORD=dev-password\r\n');
+  await writeFile(join(root, '.env.production'), 'DB_PASSWORD=real-password\nPW_TEST_CONNECT_WS_ENDPOINT=dev-only\n');
+  const summary = [];
+  await initProject(root, { database: 'postgres', serviceNames: { postgres: 'warehouse' }, services: { testing: 'playwright' } }, undefined, message => summary.push(message));
+  const development = await readFile(join(root, '.env'), 'utf8');
+  assert.match(development, /\uFEFFexport DB_HOST="warehouse" # keep this\r\n/);
+  assert.match(development, /APP_TOKEN=private-value\r\n/);
+  const production = parseEnv(await readFile(join(root, '.env.production'), 'utf8'));
+  assert.equal(production.DB_HOST, 'warehouse');
+  assert.equal(production.DB_PASSWORD, 'real-password');
+  assert.equal(production.PW_TEST_CONNECT_WS_ENDPOINT, undefined);
+  const example = parseEnv(await readFile(join(root, '.env.production.example'), 'utf8'));
+  assert.equal(example.APP_TOKEN, '');
+  assert.equal(example.DB_PASSWORD, 'CHANGE_ME');
+  assert.equal(example.PLAYWRIGHT_BASE_URL, undefined);
+  assert.doesNotMatch(summary.join('\n'), /private-value|real-password/);
 });
 test('process runner preserves raw arguments and nonzero exit codes', { skip: restricted && 'session prohibits child-process execution' }, async () => {
   const args = ['--force', 'space value', '$(touch nope)', '$TOKEN', '"quote"'];

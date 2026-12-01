@@ -59,7 +59,7 @@ export const mongodb: ServiceDefinition = {
     [`${c.envPrefix}MONGODB_USER`]: c.setting("MONGODB_USERNAME", c.setting("MONGODB_USER", "ship")),
     [`${c.envPrefix}MONGODB_PASSWORD`]: c.credential("MONGODB_PASSWORD", "shipsecret"), [`${c.envPrefix}MONGODB_REPLICA_SET`]: (c.config?.mongodbMode ?? "replica-set") === "replica-set" ? "rs0" : "",
     // Explicit empty overrides .env.production so the root password cannot leak via env_file.
-    [`${c.envPrefix}MONGODB_ROOT_PASSWORD`]: "" }),
+    [`${c.envPrefix}MONGODB_ROOT_PASSWORD`]: "", [`${c.envPrefix}MONGODB_ROOT_USER`]: "" }),
   databaseShell: () => ["sh", "-c", 'exec mongosh --host 127.0.0.1 --username "$SHIP_MONGO_USER" --password "$SHIP_MONGO_PASSWORD" --authenticationDatabase "$MONGO_INITDB_DATABASE" "$MONGO_INITDB_DATABASE"'],
 };
 export const builtinServices: ReadonlyMap<string, ServiceDefinition> = frozenMap(new Map([postgres, redis, mongodb, ...portableServices].map(service => [service.key, Object.freeze({ ...service, volumes: Object.freeze([...(service.volumes ?? [])]) })])));

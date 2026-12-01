@@ -141,7 +141,7 @@ async function main(argv: string[]): Promise<void> {
       try { initOptions = await interactiveInitOptions(root, initOptions, terminal.ask, terminal.inform); }
       finally { terminal.close(); }
     }
-    await initProject(root, initOptions);
+    await initProject(root, initOptions, undefined, message => console.log(message));
     console.log("Initialized ship.json and ship/. Commit these files, then run ship up."); return;
   }
   if (command === "doctor") {

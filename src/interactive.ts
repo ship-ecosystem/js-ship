@@ -231,7 +231,7 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   if (config.portPublishing) for (const [environment, ids] of Object.entries(config.portPublishing))
     inform(`${environment} host ports: ${ids.join(", ") || "none"}.`);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
-  const changes: string[] = ["ship.json", ".dockerignore", ".gitignore", ".env / environment examples (missing keys only)"];
+  const changes: string[] = ["ship.json", ".dockerignore", ".gitignore", "development and production environment files"];
   for (const [name, content] of Object.entries(templates)) {
     const path = resolve(root, "ship", name);
     if (!await exists(path)) changes.push(`create ship/${name}`);
