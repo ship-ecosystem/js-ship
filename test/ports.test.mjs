@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { parseConfig } from "../dist/config.js";
 import { buildCompose } from "../dist/compose.js";
 import { selectPorts } from "../dist/ports.js";
-import { waitForStack } from "../dist/runtime.js";
+import { startupTimeout, waitForStack } from "../dist/runtime.js";
 
 const root = "/project";
 
@@ -60,4 +60,31 @@ test("an unpublished development app is probed inside its container", async () =
   assert.equal(port, null);
   assert.deepEqual(commands[1].slice(0, 6), ["docker", "compose", "exec", "-T", "site", "node"]);
   assert.match(commands[1].at(-1), /127\.0\.0\.1:3000/);
+});
+
+test("health checks use runtime tools and custom process checks win", () => {
+  const config = parseConfig({
+    processes: {
+      events: { command: ["node", "events.mjs"], http: { port: 4000, role: "websocket" } },
+      workers: { command: "node workers.mjs", healthcheck: "test -n \"$WORKER\"" },
+      scheduler: "node schedule.mjs",
+    },
+  }, root);
+  const model = buildCompose(config, root, "production");
+  assert.deepEqual(model.services.app.healthcheck.test.slice(0, 3), ["CMD", "node", "-e"]);
+  assert.match(model.services.events.healthcheck.test.at(-1), /127\.0\.0\.1:4000/);
+  assert.deepEqual(model.services.workers.healthcheck.test, ["CMD-SHELL", 'test -n "$$WORKER"']);
+  assert.equal(model.services.scheduler.healthcheck, undefined);
+
+  const staticModel = buildCompose(parseConfig({ framework: "react", basePath: "/docs/" }, root), root, "production");
+  assert.deepEqual(staticModel.services.app.healthcheck.test, ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/docs/"]);
+});
+
+test("startup waits accommodate slow services but exclude disabled checks and on-demand services", () => {
+  const model = { services: {
+    storage: { healthcheck: { start_period: "1m30s", interval: "15s", timeout: "5s", retries: 9 } },
+    disabled: { healthcheck: { disable: true, start_period: "1h" } },
+    cypress: { profiles: ["ship-testing"], healthcheck: { start_period: "1h" } },
+  } };
+  assert.equal(startupTimeout(model), 275_000);
 });

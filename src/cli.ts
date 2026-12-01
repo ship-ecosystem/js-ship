@@ -19,7 +19,7 @@ import { scriptCommand } from "./package-managers.js";
 import { applicationRoot } from "./workspaces.js";
 import { NODE_MINIMUMS } from "./images.js";
 import { nodeRuntimeProblem } from "./runtime-version.js";
-import { waitForStack } from "./runtime.js";
+import { startupTimeout, waitForStack } from "./runtime.js";
 
 const HELP = `JavaScript Ship ${VERSION} — development milestone
 
@@ -184,17 +184,21 @@ async function main(argv: string[]): Promise<void> {
     if (typeof opts.tag !== "string") throw new ConfigError(["release requires --tag TAG."]);
     console.log(`Release written to ${await assembleRelease(root, config, opts.tag, run, registry, { noEnv: opts["no-env"] === true, force: opts.force === true, verbose })}`); return;
   }
-  const { prefix } = await composePrefix(root, config, "development", "local", { refreshApp: command === "up", registry });
+  const { prefix, model } = await composePrefix(root, config, "development", "local", { refreshApp: command === "up", registry });
   if (command === "up") {
     noArgs(args);
     const problems = [...await buildContextProblems(root), ...await buildSecretProblems(config, root, true)];
     if (problems.length) throw new ConfigError(problems);
-    if (mutagenEnabled()) await requireMutagen(root, run);
+    const sync = mutagenEnabled();
+    const timeout = startupTimeout(model);
+    if (sync) await requireMutagen(root, run);
     await buildImages([...prefix, "--progress", "plain", "build"], root, run, `Building development images for ${config.name}…`, verbose);
-    await startBuiltStack(prefix, root, startup => run([...startup, "up", "--no-build", "-d", "--wait", "--wait-timeout", "180"], root));
-    if (mutagenEnabled()) await startSync(prefix, root, app, run);
+    await startBuiltStack(prefix, root, startup => run([...startup, "up", "--no-build", "-d",
+      ...(sync ? [] : ["--wait", "--wait-timeout", String(Math.ceil(timeout / 1000))])], root));
+    if (sync) await startSync(prefix, root, app, run);
     const requirePort = config.portPublishing?.development.includes(`${app}:${config.port}`) ?? true;
-    const port = await waitForStack(prefix, root, app, config.port, run, 180_000, requirePort);
+    const expected = Object.keys(model.services).filter(service => !model.services[service]!.profiles);
+    const port = await waitForStack(prefix, root, app, config.port, run, timeout, requirePort, expected);
     console.log(port === null ? `Ready: ${app} on the Docker network (port ${config.port})` : `Ready: http://127.0.0.1:${port}`); return;
   }
   if (command === "down") {
