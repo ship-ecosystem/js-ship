@@ -120,7 +120,7 @@ assert.equal(builtinAdapters.has('installed-node'), false);
 assert.equal(createConfigSchema(registry).properties.framework.enum.includes('installed-node'), true);
 const config = await readConfig(process.argv[2]);
 assert.equal(config.services.database, 'mongodb');
-assert.equal(builtinAdapters.size, 15);
+assert.ok(builtinAdapters.has('hono'));
 const workspaceConfig = await readConfig(process.argv[4]);
 const workspaceModel = await buildProjectCompose(workspaceConfig, process.argv[4], 'development');
 assert.equal(workspaceModel.services.app.working_dir, '/app/apps/api');

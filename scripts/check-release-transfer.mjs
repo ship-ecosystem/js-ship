@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomBytes } from 'node:crypto';
 import { run } from '../dist/process.js';
+import { check } from './spec/check-release.mjs';
 
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mode = process.argv[2] ?? 'local';
@@ -39,6 +40,8 @@ async function create(output, fixture = 'node') {
     await run([process.execPath, cli, 'init', '--no-interaction'], root);
     await run([process.execPath, cli, 'release', '--tag', 'transfer', '--no-env'], root);
     await cp(join(root, 'dist/ship/transfer'), output, { recursive: true });
+    const problems = check(output);
+    if (problems.length) throw new Error(problems.join('\n'));
     await writeFile(join(output, 'transfer-proof.json'), JSON.stringify({ project: name, probe, fixture }));
     await copyFile(join(repository, 'scripts/verify-release-artifact.mjs'), join(output, 'verify-release-artifact.mjs'));
     console.log(`Fixture release prepared at ${output}.`);
