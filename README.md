@@ -57,7 +57,7 @@ node dist/cli.js --project-directory /absolute/path/to/app init
 node dist/cli.js --project-directory /absolute/path/to/app up
 ```
 
-For versions published to npm, install with `npm install --save-dev --save-exact @shipecosystem/js-ship@0.2.0`
+For versions published to npm, install with `npm install --save-dev --save-exact @shipecosystem/js-ship@0.3.0`
 and run `npx ship` from the application directory.
 The examples below call that executable `ship`. You can copy `examples/node` to a
 temporary directory for a minimal project.
@@ -145,7 +145,7 @@ ship -v build
 
 | Group | Choices |
 | --- | --- |
-| database | PostgreSQL, MySQL, MariaDB, MongoDB, SQL Server |
+| database | PostgreSQL, MySQL, MariaDB, MongoDB, SQL Server, ClickHouse |
 | cache | Redis, Valkey, Memcached |
 | storage | SeaweedFS, Garage, RustFS, Silo |
 | search | Meilisearch, Elasticsearch, Typesense |

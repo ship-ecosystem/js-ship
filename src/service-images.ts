@@ -3,6 +3,7 @@ export const SERVICE_IMAGES = {
   "mysql": "mysql:9.7.4",
   "mariadb": "mariadb:13.0",
   "sqlserver": "mcr.microsoft.com/mssql/server:2025-CU11-ubuntu-24.04",
+  "clickhouse": "clickhouse/clickhouse-server:26.8",
   "valkey": "valkey/valkey:9.2.0-alpine",
   "memcached": "memcached:1.6.45-alpine",
   "seaweedfs": "ghcr.io/chrislusf/seaweedfs:4.47",

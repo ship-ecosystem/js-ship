@@ -49,6 +49,7 @@ export function serviceGroupLabel(group: string): string {
 
 const serviceClients: Readonly<Record<string, readonly string[]>> = {
   postgres: ["pg", "postgres"], mysql: ["mysql2"], mariadb: ["mariadb", "mysql2"], mongodb: ["mongodb", "mongoose"],
+  clickhouse: ["@clickhouse/client"],
   sqlserver: ["mssql", "tedious"], redis: ["redis", "ioredis"], valkey: ["redis", "ioredis"], rabbitmq: ["amqplib"],
   garage: ["@aws-sdk/client-s3"], seaweedfs: ["@aws-sdk/client-s3"], rustfs: ["@aws-sdk/client-s3"], silo: ["@aws-sdk/client-s3"],
   playwright: ["@playwright/test", "playwright"], cypress: ["cypress"], selenium: ["selenium-webdriver", "webdriverio"],

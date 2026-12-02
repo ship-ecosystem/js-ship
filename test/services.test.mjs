@@ -47,6 +47,28 @@ test('Bull Board requires a Redis-compatible backend and follows service renames
  const model = buildCompose(parseConfig({ services: { cache: 'valkey', 'queue-dashboard': 'bull-board' }, serviceNames: { valkey: 'cache' } }, '/project'), '/project', 'production');
  assert.deepEqual(model.services['bull-board'].command, ['--redis', 'redis://cache:6379']);
 });
+test('ClickHouse keeps its named volume and credentials when the port and service names differ', () => {
+ const config = parseConfig({
+  services: { database: 'postgres' },
+  additionalServices: [{ group: 'database', service: 'clickhouse', name: 'warehouse' }],
+  serviceNames: { 'clickhouse-warehouse': 'reporting-db' },
+  portPublishing: { development: ['reporting-db:8123'], production: [] },
+ }, '/project');
+ const development = buildCompose(config, '/project', 'development');
+ const production = buildCompose(config, '/project', 'production');
+ const settings = production.services.app.environment;
+ assert.equal(settings.DB_HOST, 'postgres');
+ assert.equal(settings.WAREHOUSE_CLICKHOUSE_HOST, 'reporting-db');
+ assert.equal(settings.WAREHOUSE_CLICKHOUSE_HTTP_URL, 'http://reporting-db:8123');
+ assert.equal(settings.WAREHOUSE_CLICKHOUSE_PORT, '9000');
+ assert.match(settings.WAREHOUSE_CLICKHOUSE_PASSWORD, /^\$\{WAREHOUSE_CLICKHOUSE_PASSWORD:\?/);
+ assert.equal(production.services['reporting-db'].environment.CLICKHOUSE_PASSWORD, settings.WAREHOUSE_CLICKHOUSE_PASSWORD);
+ assert.deepEqual(production.services['reporting-db'].volumes, ['clickhouse-warehouse_data:/var/lib/clickhouse']);
+ assert.deepEqual(production.services['reporting-db'].expose, [8123, 9000]);
+ assert.equal(production.services['reporting-db'].ports, undefined);
+ assert.deepEqual(development.services['reporting-db'].ports, ['127.0.0.1:${CLICKHOUSE_WAREHOUSE_HOST_PORT_8123:-8123}:8123']);
+ assert.match(builtinServices.get('clickhouse').databaseShell()[2], /clickhouse-client.*\$CLICKHOUSE_PASSWORD/);
+});
 test('RabbitMQ disables deprecated metrics and keeps queue totals in both environments', () => {
  const config = parseConfig({
   services: { broker: 'rabbitmq' },

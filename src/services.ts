@@ -3,6 +3,7 @@ import { frozenMap } from "./collections.js";
 import { NAME } from "./config-rules.js";
 import { ConfigError } from "./errors.js";
 import { IMAGES } from "./images.js";
+import { SERVICE_IMAGES } from "./service-images.js";
 import { resolve } from "node:path";
 import type { Environment, ServiceContext, ServiceDefinition, ShipConfig } from "./contracts.js";
 
@@ -62,4 +63,34 @@ export const mongodb: ServiceDefinition = {
     [`${c.envPrefix}MONGODB_ROOT_PASSWORD`]: "", [`${c.envPrefix}MONGODB_ROOT_USER`]: "" }),
   databaseShell: () => ["sh", "-c", 'exec mongosh --host 127.0.0.1 --username "$SHIP_MONGO_USER" --password "$SHIP_MONGO_PASSWORD" --authenticationDatabase "$MONGO_INITDB_DATABASE" "$MONGO_INITDB_DATABASE"'],
 };
-export const builtinServices: ReadonlyMap<string, ServiceDefinition> = frozenMap(new Map([postgres, redis, mongodb, ...portableServices].map(service => [service.key, Object.freeze({ ...service, volumes: Object.freeze([...(service.volumes ?? [])]) })])));
+const clickHouseClient = 'exec clickhouse-client --host 127.0.0.1 --database "$CLICKHOUSE_DB" --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD"';
+
+function clickHouseSettings(context: ServiceContext): Record<string, string> {
+  return {
+    CLICKHOUSE_DB: context.setting("CLICKHOUSE_DB", "analytics"),
+    CLICKHOUSE_USER: context.setting("CLICKHOUSE_USER", "ship"),
+    CLICKHOUSE_PASSWORD: context.credential("CLICKHOUSE_PASSWORD", "shipsecret"),
+  };
+}
+
+const clickhouse: ServiceDefinition = {
+  key: "clickhouse", label: "ClickHouse", group: "database", volumes: ["data"],
+  compose: context => ({
+    image: SERVICE_IMAGES.clickhouse,
+    expose: [8123, 9000],
+    environment: clickHouseSettings(context),
+    volumes: [`${context.volume("data")}:/var/lib/clickhouse`],
+    ulimits: { nofile: { soft: 262144, hard: 262144 } },
+    healthcheck: { ...healthcheck(["CMD-SHELL", clickHouseClient.replaceAll("$", () => "$$") + " --query 'SELECT 1'"]), start_period: "20s" },
+    restart: "unless-stopped",
+  }),
+  appEnvironment: context => Object.fromEntries(Object.entries({
+    ...clickHouseSettings(context),
+    CLICKHOUSE_HOST: context.serviceName,
+    CLICKHOUSE_HTTP_URL: `http://${context.serviceName}:8123`,
+    CLICKHOUSE_PORT: "9000",
+  }).map(([key, value]) => [context.envPrefix + key, value])),
+  databaseShell: () => ["sh", "-c", clickHouseClient],
+};
+
+export const builtinServices: ReadonlyMap<string, ServiceDefinition> = frozenMap(new Map([postgres, redis, mongodb, clickhouse, ...portableServices].map(service => [service.key, Object.freeze({ ...service, volumes: Object.freeze([...(service.volumes ?? [])]) })])));

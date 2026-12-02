@@ -244,6 +244,7 @@
           "enum": [
             "postgres",
             "mongodb",
+            "clickhouse",
             "mysql",
             "mariadb",
             "sqlserver"
@@ -326,6 +327,7 @@
               "postgres",
               "redis",
               "mongodb",
+              "clickhouse",
               "mysql",
               "mariadb",
               "sqlserver",
@@ -372,6 +374,7 @@
                   "enum": [
                     "postgres",
                     "mongodb",
+                    "clickhouse",
                     "mysql",
                     "mariadb",
                     "sqlserver"

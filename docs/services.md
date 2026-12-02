@@ -6,7 +6,7 @@ SDK dependencies or application handlers automatically.
 
 | Group | Built-in choices |
 | --- | --- |
-| database | postgres, mysql, mariadb, mongodb, sqlserver |
+| database | postgres, mysql, mariadb, mongodb, sqlserver, clickhouse |
 | cache | redis, valkey, memcached |
 | storage | seaweedfs, garage, rustfs, silo |
 | search | meilisearch, elasticsearch, typesense |
@@ -39,6 +39,27 @@ settings remain aliases. MongoDB uses `MONGODB_USERNAME` and accepts the previou
 `DB_ROOT_PASSWORD`; the root credential is not injected into the app. Client
 configuration is application-owned. Never construct a database URL by concatenating
 unescaped credentials; use your client's structured connection options.
+
+## ClickHouse
+
+Select ClickHouse under **Database** or add it as a named instance alongside
+an existing primary database.
+
+```sh
+ship init --no-interaction --database postgres --additional-service database=clickhouse:warehouse
+ship up
+ship db warehouse
+```
+
+Configure the server-side `@clickhouse/client` with `CLICKHOUSE_HTTP_URL`
+(HTTP port 8123), `CLICKHOUSE_DB`, `CLICKHOUSE_USER`, and `CLICKHOUSE_PASSWORD`.
+Native clients use `CLICKHOUSE_HOST` and `CLICKHOUSE_PORT` (9000). A named
+instance uses the same variables with its uppercase prefix, such as
+`WAREHOUSE_CLICKHOUSE_HTTP_URL`. Set the corresponding password in
+`.env.production` before release. Both ports stay on the Docker network until
+you select them in port publishing. [ClickHouse Node.js integration](https://clickhouse.com/integrations/nodejs)
+
+## Other provider notes
 
 Redis/Valkey are private to the Ship network. Do not publish unauthenticated cache
 ports. BullMQ jobs require persistent Redis and a suitable memory/eviction policy
