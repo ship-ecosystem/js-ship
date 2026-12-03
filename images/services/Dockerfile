@@ -6,7 +6,7 @@ FROM clickhouse/clickhouse-server:26.8 AS clickhouse
 FROM valkey/valkey:9.2.0-alpine AS valkey
 FROM memcached:1.6.45-alpine AS memcached
 FROM ghcr.io/chrislusf/seaweedfs:4.47 AS seaweedfs
-FROM rustfs/rustfs:1.0.6 AS rustfs
+FROM rustfs/rustfs:1.0.7 AS rustfs
 FROM pgsty/silo:RELEASE.2026-11-12T00-00-00Z AS silo
 FROM getmeili/meilisearch:v1.57.0 AS meilisearch
 FROM docker.elastic.co/elasticsearch/elasticsearch:9.5.7 AS elasticsearch
