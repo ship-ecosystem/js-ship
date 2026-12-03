@@ -13,7 +13,7 @@ FROM docker.elastic.co/elasticsearch/elasticsearch:9.5.7 AS elasticsearch
 FROM typesense/typesense:30.2 AS typesense
 FROM axllent/mailpit:v1.34.0 AS mailpit
 FROM mcr.microsoft.com/playwright:v1.65.1-noble AS playwright
-FROM cypress/included:16.3.0 AS cypress
+FROM cypress/included:16.4.0 AS cypress
 FROM centrifugo/centrifugo:v6.10.3 AS centrifugo
 FROM dunglas/mercure:v1.1.6 AS mercure
 FROM rabbitmq:4.4.1-management-alpine AS rabbitmq
