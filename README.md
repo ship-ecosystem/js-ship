@@ -21,17 +21,19 @@ configuration and release contracts.
 - [Commands](#commands)
   - [Image build output](#image-build-output)
 - [Services](#services)
-- [Framework adapters](#framework-adapters)
-- [Configuration](#configuration-shipjson)
+  - [Framework adapters](#framework-adapters)
+- [Configuration (`ship.json`)](#configuration-shipjson)
 - [Production releases](#production-releases)
 - [HTTPS / TLS](#https--tls)
 - [Backing up data volumes](#backing-up-data-volumes)
 - [Development servers and file ownership](#development-servers-and-file-ownership)
 - [Faster file sync](#faster-file-sync)
 - [Running more than one project](#running-more-than-one-project)
-- [Customizing and extending Ship](#customizing-and-extending-ship)
+- [Customizing the stack](#customizing-the-stack)
+- [Extending Ship](#extending-ship)
 - [Architecture](#architecture)
 - [Contributing](#contributing)
+- [License](#license)
 
 ## Requirements
 
@@ -43,7 +45,8 @@ configuration and release contracts.
 Ship itself is compiled ESM; consumers need no TypeScript runner. It reads project
 manifests/configuration as data and runs application tools inside containers.
 Explicit [extension modules](docs/extensions.md) execute trusted host code.
-Bun, Yarn Classic/Plug'n'Play and arbitrary framework output modes are not supported.
+Use Bun as the application runtime for [generic or Hono servers](#framework-adapters).
+Install dependencies with npm, pnpm, or Yarn 4 with the node_modules linker.
 Framework/version/platform limits are listed in [frameworks](docs/frameworks.md).
 
 ## Quick start
@@ -57,8 +60,13 @@ node dist/cli.js --project-directory /absolute/path/to/app init
 node dist/cli.js --project-directory /absolute/path/to/app up
 ```
 
-For versions published to npm, install with `npm install --save-dev --save-exact @shipecosystem/js-ship@0.3.0`
-and run `npx ship` from the application directory.
+To install the latest published version from your application directory, run:
+
+```sh
+npm install --save-dev --save-exact @shipecosystem/js-ship
+npx ship init
+npx ship up
+```
 The examples below call that executable `ship`. You can copy `examples/node` to a
 temporary directory for a minimal project.
 
@@ -91,7 +99,9 @@ Do not commit `.env`, `.env.production`, private registry configuration or build
 Move any old `ship/` directory aside, then run `npx ship init` to publish
 `docker/ship/` and create the project launcher. Reapply customizations and
 update old paths in `ship.json`, Compose overrides, and Gatsby configuration
-before rebuilding. Keep the existing project name to reuse its Docker volumes.
+before rebuilding. Replace any `publishPorts` setting with explicit
+`portPublishing` lists and run `ship check`. Keep the existing project name to
+reuse its Docker volumes.
 
 ## Commands
 
@@ -166,7 +176,7 @@ image. See [processes](docs/processes.md) for lifecycle and packaging guidance. 
 connects to Selenium as a runner/client. Octane, Reverb and Dusk are PHP-specific
 and are not included. Browser tools never enter production releases.
 
-## Framework adapters
+### Framework adapters
 
 | Adapter key | Development/build defaults | Production |
 | --- | --- | --- |
@@ -247,8 +257,7 @@ PostgreSQL uses `DB_DATABASE`/`DB_USERNAME`; additional provider settings are do
 [services](docs/services.md). Secrets belong in environment files, not ship.json.
 
 The local editor profile is generated from supported JS capabilities; unmodified
-canonical schema copies are also bundled. JavaScript properties are registered in
-the local shared-spec checkout and await publication there. Editor hints never
+canonical shared schemas are bundled under `schema/canonical/`. Editor hints never
 replace `ship check`. See [configuration](docs/configuration.md).
 
 Workspaces select `workspace.app` and ordered `buildDependencies` paths at the
@@ -274,12 +283,16 @@ ship release --tag v1.0.0
 ship release --tag v1.0.1 --no-env
 ```
 
+### `.env.production`
+
 The production file is required when selected services or adapter requirements
 need settings; secret-free apps can omit it. Built-in development credentials are
 rejected. Public build values, temporary BuildKit secrets and private npm/pnpm
 registry credentials have separate boundaries: see [build environment](docs/build-environment.md)
 and [environment settings](docs/environment.md). Runtime `.env` cannot change
 frontend values compiled into JavaScript. Build secrets never enter release files.
+
+### Release artifact contents
 
 ```text
 dist/ship/TAG/
@@ -314,6 +327,13 @@ Production app/worker images run unprivileged with init, foreground commands,
 `restart: unless-stopped` and a 60-second shutdown grace period. The supervisor
 forwards signals to child process groups. Static images run as UID 101. Review
 custom template edits and use `ship init --force` to adopt template format 9.
+
+### CI/CD
+
+Use `ship check` and `ship release --tag TAG --no-env` on a runner with Docker
+and Compose. Verify the resulting folder against the shared release contract
+and provision production settings on the destination. See [verification](docs/verification.md)
+for the test commands and release-transfer workflow.
 
 ## HTTPS / TLS
 
@@ -400,7 +420,9 @@ Set host ports in the corresponding environment file. For this example use
 uses `app:8080` for its container port. Append `/udp` or `/sctp` for mappings
 with those protocols.
 
-## Customizing and extending Ship
+<a id="customizing-and-extending-ship"></a>
+
+## Customizing the stack
 
 `ship up` uses the first existing `docker-compose.override.yml` or
 `compose.override.yaml`; production releases ignore development overrides. Use
@@ -412,6 +434,8 @@ Custom boot commands belong in an app-owned wrapper/entrypoint kept in the image
 Use `deployCommands` for once-per-deployment work. Ensure worker/migration files
 and dependencies are included in isolated framework outputs through `runtimeFiles`
 and the documented packaging strategy.
+
+## Extending Ship
 
 [Extension API v1](docs/extensions.md) loads explicit local modules containing
 framework adapters, services, owned volumes and namespaced templates. Optional
