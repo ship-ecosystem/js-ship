@@ -1,6 +1,6 @@
 {
   "name": "@shipecosystem/js-ship",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": false,
   "description": "Cross-platform Docker development environments and portable releases for JavaScript applications.",
   "repository": {
