@@ -40,7 +40,7 @@ assert.equal(value,42); createRequire(import.meta.url).resolve('typescript'); aw
       'packages/shared/package.json': JSON.stringify({ name: '@fixture/shared', version: '1.0.0', type: 'module', exports: './dist/index.js',
         dependencies: { 'is-number': '7.0.0' }, ...(manager === 'yarn' ? { devDependencies: { typescript: '5.9.3' } } : {}), scripts: { build: 'tsc --target ES2022 --module NodeNext --moduleResolution NodeNext --outDir dist src/index.ts --skipLibCheck' } }),
       'packages/shared/src/index.ts': "import isNumber from 'is-number'; export const value = isNumber('41') ? 42 : 0;",
-      'ship.json': JSON.stringify({ name, publishPorts: true, workspace: { app: 'apps/api', buildDependencies: ['packages/shared'] } }),
+      'ship.json': JSON.stringify({ name, portPublishing: { development: ['app:3000'], production: ['app:3000'] }, workspace: { app: 'apps/api', buildDependencies: ['packages/shared'] } }),
       '.env.production': `RUNTIME_ONLY=${runtime}\n`,
     };
     for (const [path, content] of Object.entries(files)) {
@@ -99,7 +99,7 @@ for (const manager of ['npm', 'yarn']) test(`${manager}: React/Vite workspace bu
     'apps/web/main.js': "import React from 'react';import{createRoot}from'react-dom/client';import{label}from'@fixture/ui';createRoot(document.getElementById('app')).render(React.createElement('h1',null,label));",
     'packages/ui/package.json': JSON.stringify({ name: '@fixture/ui', version: '1.0.0', type: 'module', exports: './dist/label.js', scripts: { build: 'node build.mjs' } }),
     'packages/ui/build.mjs': "import{mkdir,writeFile}from'node:fs/promises';await mkdir('dist',{recursive:true});await writeFile('dist/label.js',`export const label = 'workspace-shared-ui';`);",
-    'ship.json': JSON.stringify({ name, publishPorts: true, basePath: '/docs/', workspace: { app: 'apps/web', buildDependencies: ['packages/ui'] } }),
+    'ship.json': JSON.stringify({ name, portPublishing: { development: ['app:5173'], production: ['app:8080'] }, basePath: '/docs/', workspace: { app: 'apps/web', buildDependencies: ['packages/ui'] } }),
   };
   for (const [path, content] of Object.entries(files)) {
     await mkdir(dirname(join(root, path)), { recursive: true }); await writeFile(join(root, path), content);

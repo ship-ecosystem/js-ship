@@ -36,7 +36,7 @@ services:[{key:'example-redis',label:'Example Redis',group:'cache',volumes:['dat
  appEnvironment:c=>({[c.envPrefix+'CUSTOM_REDIS_HOST']:c.serviceName})}],
 templates:{'Dockerfile':${JSON.stringify(`FROM ${IMAGES.redis}\nCOPY docker/ship/extensions/demo/health.sh /usr/local/bin/demo-health.sh\n`)},'health.sh':'#!/bin/sh\\nexec redis-cli ping\\n'}};`;
   await writeFile(join(root, 'ship.extensions.mjs'), definition);
-  await writeFile(join(root, 'ship.json'), JSON.stringify({ name, extensions: ['ship.extensions.mjs'], framework: 'example-node', publishPorts: true,
+  await writeFile(join(root, 'ship.json'), JSON.stringify({ name, extensions: ['ship.extensions.mjs'], framework: 'example-node', portPublishing: { development: ['app:3000'], production: ['app:3000'] },
     services: { cache: 'example-redis' }, serviceNames: { 'example-redis': 'cache' }, additionalServices: [{ group: 'cache', service: 'example-redis', name: 'analytics' }] }));
   await writeFile(join(root, '.env.production'), 'EXTENSION_RUNTIME=production-only\n');
   await ship(['init', '--no-interaction']);

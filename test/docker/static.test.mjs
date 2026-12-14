@@ -54,7 +54,7 @@ test('VitePress static release serves subpaths, assets and genuine 404s without 
   // as the host test user before the non-root development install.
   await lockFixture(root);
   await ship(['init', '--no-interaction']);
-  cfg = { ...await readConfig(root), name, basePath: '/handbook/', publishPorts: true };
+  cfg = { ...await readConfig(root), name, basePath: '/handbook/', portPublishing: { development: ['app:5173'], production: ['app:8080'] } };
   await writeFile(join(root, 'ship.json'), JSON.stringify(cfg));
   await ship(['init', '--force', '--no-interaction']);
   await writeFile(join(root, '.env.production'), 'PRIVATE_SERVER_SECRET=not-for-the-browser\n');

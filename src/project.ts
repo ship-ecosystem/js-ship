@@ -9,7 +9,7 @@ import { loadExtensions } from "./extensions.js";
 import type { ExtensionRegistry, ComposeModel, Environment, ShipConfig } from "./contracts.js";
 import { adapterFor } from "./adapters.js";
 import { templateProblems } from "./templates.js";
-import { dockerDirectory } from "./layout.js";
+import { DOCKER_DIRECTORY } from "./layout.js";
 
 export async function loadProject(root: string, registry?: ExtensionRegistry): Promise<ShipConfig> {
   const config = await readConfig(root);
@@ -23,7 +23,7 @@ export async function loadProject(root: string, registry?: ExtensionRegistry): P
 
 export async function generatedFileProblems(config: ShipConfig, root: string, registry: ExtensionRegistry): Promise<string[]> {
   const problems: string[] = [];
-  const directory = dockerDirectory(root);
+  const directory = DOCKER_DIRECTORY;
   const mongo = Object.values(config.services).includes("mongodb") || config.additionalServices.some(s => s.service === "mongodb");
   for (const filename of [...Object.keys(registry.templates), "Dockerfile", "runtime-version.mjs", "check-runtime.mjs", "dev-entrypoint.sh", "app-entrypoint.mjs", "prepare-output.mjs", "output.json",
     ...(config.framework === "gatsby" ? ["gatsby-adapter.cjs"] : []),
@@ -42,7 +42,7 @@ export async function composePrefix(root: string, config: ShipConfig, environmen
     // Recreate only app on every explicit up so its frozen install is never bypassed.
     model.services[config.serviceNames.app ?? "app"]!.labels = { "io.ship.dev-start": randomUUID() };
   }
-  const directory = resolve(root, dockerDirectory(root));
+  const directory = resolve(root, DOCKER_DIRECTORY);
   const filename = resolve(directory, environment === "development" ? "docker-compose.generated.yml" : "docker-compose.production.yml");
   const contents = render(model);
   if (!await exists(filename) || await readFile(filename, "utf8") !== contents) {

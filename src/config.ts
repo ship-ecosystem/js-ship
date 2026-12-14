@@ -7,7 +7,7 @@ import { DEFAULT_NPM_VERSION, EXACT_VERSION } from "./versions.js";
 
 import { NAME, INSTANCE, RESERVED, RELATIVE_PATH, SCRIPT_NAME, BASE_PATH, NETWORK_NAME, ENV_NAME, PUBLIC_PREFIX, PUBLISHED_PORT } from "./config-rules.js";
 export { NAME, INSTANCE, RESERVED } from "./config-rules.js";
-const FIELDS = new Set(["$schema", "extensions", "workspace", "build", "framework", "deployment", "javascriptRuntime", "serverEntry", "runtimeFiles", "angularProject", "mongodbMode", "node", "name", "packageManager", "packageManagerVersion", "scripts", "port", "outputDirectory", "staticRouting", "basePath", "services", "additionalServices", "serviceNames", "externalNetwork", "publishPorts", "portPublishing", "hostUser", "siloImage", "processes", "deployCommands"]);
+const FIELDS = new Set(["$schema", "extensions", "workspace", "build", "framework", "deployment", "javascriptRuntime", "serverEntry", "runtimeFiles", "angularProject", "mongodbMode", "node", "name", "packageManager", "packageManagerVersion", "scripts", "port", "outputDirectory", "staticRouting", "basePath", "services", "additionalServices", "serviceNames", "externalNetwork", "portPublishing", "hostUser", "siloImage", "processes", "deployCommands"]);
 export const safeRelativePath = (value: unknown): value is string => typeof value === "string" && RELATIVE_PATH.test(value);
 const isObject = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === "object" && !Array.isArray(value);
 export async function exists(path: string): Promise<boolean> {
@@ -40,7 +40,10 @@ export function projectName(root: string): string {
 export function parseConfig(data: unknown, root: string): ShipConfig {
   if (!isObject(data)) throw new ConfigError(["ship.json must contain an object."]);
   const problems: string[] = [];
-  for (const key of Object.keys(data)) if (!FIELDS.has(key)) problems.push(`Unknown ship.json field: ${key}.`);
+  for (const key of Object.keys(data)) {
+    if (key === "publishPorts") problems.push("ship.json publishPorts was removed; use portPublishing.");
+    else if (!FIELDS.has(key)) problems.push(`Unknown ship.json field: ${key}.`);
+  }
   for (const [key, value] of Object.entries(data)) {
     if (value === null && !["workspace", "serverEntry", "angularProject", "outputDirectory", "externalNetwork"].includes(key)) problems.push(`${key} cannot be null; omit it to use the default.`);
   }
@@ -63,7 +66,7 @@ export function parseConfig(data: unknown, root: string): ShipConfig {
   if (data.workspace !== undefined && data.workspace !== null) {
     if (!isObject(data.workspace) || !safeRelativePath(data.workspace.app) ||
       ["node_modules", "ship", ".git", ".ship-secrets"].includes(data.workspace.app.split("/")[0]!) ||
-      /^(?:docker\/ship(?:-legacy)?)(?:\/|$)/.test(data.workspace.app) ||
+      /^(?:docker\/ship)(?:\/|$)/.test(data.workspace.app) ||
       Object.keys(data.workspace).some(key => !["app", "buildDependencies"].includes(key))) problems.push("workspace needs a safe app directory and optional buildDependencies list.");
     else {
       const dependencies = data.workspace.buildDependencies ?? [];
@@ -186,7 +189,6 @@ export function parseConfig(data: unknown, root: string): ShipConfig {
   const externalNetwork = data.externalNetwork ?? null;
   if (externalNetwork !== null && !(typeof externalNetwork === "string" && NETWORK_NAME.test(externalNetwork)) &&
     !(Array.isArray(externalNetwork) && externalNetwork.length > 0 && new Set(externalNetwork).size === externalNetwork.length && externalNetwork.every(n => typeof n === "string" && NETWORK_NAME.test(n)))) problems.push("externalNetwork must be a Docker network name or a nonempty list of unique names.");
-  if (data.publishPorts !== undefined && typeof data.publishPorts !== "boolean") problems.push("publishPorts must be boolean.");
   let portPublishing: ShipConfig["portPublishing"];
   if (data.portPublishing !== undefined) {
     if (!isObject(data.portPublishing) || Object.keys(data.portPublishing).length !== 2 ||
@@ -205,7 +207,7 @@ export function parseConfig(data: unknown, root: string): ShipConfig {
     runtimeFiles: runtimeFiles as string[], angularProject: angularProject as string | null, mongodbMode: mongodbMode as ShipConfig["mongodbMode"],
     node, name, packageManager: packageManager as ShipConfig["packageManager"], packageManagerVersion,
     scripts, outputDirectory: outputDirectory as string | null, staticRouting: staticRouting as ShipConfig["staticRouting"], basePath: basePath as string, port: port as number, services, additionalServices,
-    serviceNames, externalNetwork: externalNetwork as string | string[] | null, publishPorts: data.publishPorts === true, ...(portPublishing ? { portPublishing } : {}), hostUser: data.hostUser !== false, siloImage: siloImage as ShipConfig["siloImage"], processes, deployCommands };
+    serviceNames, externalNetwork: externalNetwork as string | string[] | null, ...(portPublishing ? { portPublishing } : {}), hostUser: data.hostUser !== false, siloImage: siloImage as ShipConfig["siloImage"], processes, deployCommands };
 }
 
 export async function readConfig(root: string): Promise<ShipConfig> {

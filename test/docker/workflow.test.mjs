@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { cp, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -41,7 +41,7 @@ test('generic Node development, database shell and source-free production releas
   const data = JSON.parse(await readFile(join(root, 'ship.json'), 'utf8'));
   data.name = name;
   data.serviceNames = { 'clickhouse-warehouse': 'reporting-db' };
-  data.publishPorts = true;
+  data.portPublishing = { development: ['app:3000'], production: ['app:3000'] };
   // Exercise once-per-deploy command packaging without imposing an ORM.
   data.deployCommands = [['node', '-e', "console.log('deployment command ran')"]];
   await writeFile(join(root, 'ship.json'), JSON.stringify(data));
@@ -52,18 +52,14 @@ test('generic Node development, database shell and source-free production releas
     '',
   ].join('\n'));
   await ship(['check']);
-  await rm(join(root, 'ship'));
-  await rename(join(root, 'docker/ship'), join(root, 'ship'));
-  const oldDockerfile = join(root, 'ship/Dockerfile');
-  await writeFile(oldDockerfile, (await readFile(oldDockerfile, 'utf8')).replaceAll('docker/ship/', 'ship/'));
   await ship(['up']);
-  await ship(['exec', 'postgres', 'psql', '-U', 'ship', '-d', 'ship', '-c', "create table migration_probe (message text); insert into migration_probe values ('preserved');"]);
+  await ship(['exec', 'postgres', 'psql', '-U', 'ship', '-d', 'ship', '-c', "create table reinit_probe (message text); insert into reinit_probe values ('preserved');"]);
   await ship(['init', '--no-interaction']);
   const developmentEnv = await readFile(join(root, '.env'), 'utf8');
   assert.match(developmentEnv, /^WAREHOUSE_CLICKHOUSE_HTTP_URL="?http:\/\/reporting-db:8123"?$/m);
   await ship(['up']);
-  const migrated = await run([process.execPath, cli, 'exec', 'postgres', 'psql', '-U', 'ship', '-d', 'ship', '-Atc', 'select message from migration_probe'], root, { capture: true });
-  assert.equal(migrated.trim(), 'preserved');
+  const saved = await run([process.execPath, cli, 'exec', 'postgres', 'psql', '-U', 'ship', '-d', 'ship', '-Atc', 'select message from reinit_probe'], root, { capture: true });
+  assert.equal(saved.trim(), 'preserved');
   await ship(['exec', 'app', 'node', '--input-type=module', '-e', clickHouseQuery]);
   await ship(['npm', '--version']);
   await ship(['down', '--volumes']);

@@ -26,7 +26,7 @@ export async function cleanOutput(spec, root) {
   if (spec.runtime === 'project' && spec.kind === 'node') return;
   await rm(join(root, spec.framework === 'next' ? '.next' : spec.directory), { recursive: true, force: true });
   if (spec.framework === 'next') await rm(join(root, spec.directory), { recursive: true, force: true });
-  if (spec.framework === 'gatsby') await rm(join(root, 'ship/.gatsby-static.json'), { force: true });
+  if (spec.framework === 'gatsby') await rm(join(root, 'docker/ship/.gatsby-static.json'), { force: true });
 }
 export async function prepareOutput(spec, root, destination) {
   validate(spec);
@@ -35,8 +35,8 @@ export async function prepareOutput(spec, root, destination) {
     if (spec.framework === 'astro' && await exists(join(root, spec.directory, 'server/entry.mjs'))) throw new Error('Astro emitted a server; choose node deployment for on-demand rendering/server islands.');
     if (spec.framework === 'sveltekit' && await exists(join(root, spec.directory, 'handler.js'))) throw new Error('SvelteKit emitted a Node server; configure adapter-static.');
     if (spec.framework === 'gatsby') {
-      await required('ship/.gatsby-static.json');
-      const report = JSON.parse(await readFile(join(root, 'ship/.gatsby-static.json'), 'utf8'));
+      await required('docker/ship/.gatsby-static.json');
+      const report = JSON.parse(await readFile(join(root, 'docker/ship/.gatsby-static.json'), 'utf8'));
       if (report.static !== true || report.pathPrefix) throw new Error('Configure the generated Gatsby static adapter, with no pathPrefix. SSR/DSG/functions are unsupported.');
     }
     if (spec.framework === 'angular') {

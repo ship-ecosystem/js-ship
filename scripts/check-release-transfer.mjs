@@ -28,7 +28,7 @@ async function create(output, fixture = 'node') {
       await writeFile(join(root, 'migration.mjs'), "import {connect} from 'node:net'; const db=connect(Number(process.env.DB_PORT),process.env.DB_HOST); db.on('connect',()=>{console.log('Database is reachable for migration');db.end();});\n");
       await writeFile(join(root, '.env.production'), `DB_PASSWORD=${randomBytes(24).toString('hex')}\nSHIP_TRANSFER_PROBE=${probe}\n`, { mode: 0o600 });
     } else {
-      await writeFile(join(root, 'ship.json'), JSON.stringify({ name, framework: 'react', publishPorts: true }));
+      await writeFile(join(root, 'ship.json'), JSON.stringify({ name, framework: 'react', portPublishing: { development: ['app:5173'], production: ['app:8080'] } }));
       const manifest = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
       manifest.scripts = { dev: 'vite', build: 'vite build' };
       manifest.dependencies = { react: '19.3.1' };

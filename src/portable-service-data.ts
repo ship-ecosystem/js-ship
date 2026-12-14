@@ -403,7 +403,7 @@ export const portableServiceData: Record<string, { label: string; group: string;
     "dev": {
       "garage-ship_placeholder": {
         "build": {
-          "context": "./ship/garage",
+          "context": "./docker/ship/garage",
           "dockerfile": "Dockerfile",
           "args": {
             "GARAGE_RPC_PUBLIC_ADDR": "garage-ship_placeholder:3901"
@@ -443,7 +443,7 @@ export const portableServiceData: Record<string, { label: string; group: string;
     "prod": {
       "garage-ship_placeholder": {
         "build": {
-          "context": "./ship/garage",
+          "context": "./docker/ship/garage",
           "dockerfile": "Dockerfile",
           "args": {
             "GARAGE_RPC_PUBLIC_ADDR": "garage-ship_placeholder:3901"

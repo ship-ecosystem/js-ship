@@ -9,7 +9,6 @@ const root = "/project";
 
 test("explicit publishing selects renamed and production-only endpoints independently", () => {
   const config = parseConfig({
-    publishPorts: true,
     services: { database: "postgres", testing: "selenium" },
     serviceNames: { app: "site", postgres: "db", "postgres-reporting": "reports" },
     additionalServices: [{ group: "database", service: "postgres", name: "reporting" }],

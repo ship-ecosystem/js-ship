@@ -210,7 +210,7 @@ test('output cleanup rejects dependency metadata directories instead of deleting
 });
 
 test('Gatsby build proof is produced only for static routes and is mandatory for packaging', async t => {
-  const root=await temp(t); await put(root,'ship/placeholder'); await put(root,'public/index.html');
+  const root=await temp(t); await put(root,'docker/ship/placeholder'); await put(root,'public/index.html');
   const spec={ framework:'gatsby',kind:'static',directory:'public' };
   await assert.rejects(prepareOutput(spec,root,''), /gatsby-static/);
   const context={module:{exports:{}},require:createRequire(import.meta.url),process:{cwd:()=>root}};
@@ -220,7 +220,7 @@ test('Gatsby build proof is produced only for static routes and is mandatory for
   await assert.rejects(adapter.adapt({routesManifest:[{type:'static',path:'/app/*'}],functionsManifest:[],pathPrefix:''}), /wildcard/);
   await adapter.adapt({routesManifest:[{type:'static'}],functionsManifest:[],pathPrefix:''});
   await prepareOutput(spec,root,'');
-  await cleanOutput(spec,root); await assert.rejects(stat(join(root,'ship/.gatsby-static.json')));
+  await cleanOutput(spec,root); await assert.rejects(stat(join(root,'docker/ship/.gatsby-static.json')));
 });
 
 test('Gatsby rejects an ESM root package before its CommonJS CLI subprocess fails', async t => {

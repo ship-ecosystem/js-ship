@@ -15,7 +15,7 @@ import { adapterProductionProblems, parseEnv, productionProblems, productionWarn
 import { buildContextProblems, buildSecretProblems } from "./build-environment.js";
 import { composeFileArguments } from "./project.js";
 import { composeVariables } from "./environment.js";
-import { DOCKER_DIRECTORY, LEGACY_DIRECTORY } from "./layout.js";
+import { DOCKER_DIRECTORY } from "./layout.js";
 import { warning } from "./terminal.js";
 
 // The installed manifest is authoritative for CLI and exported release metadata.
@@ -110,7 +110,7 @@ async function sourceMetadata(root: string, runner: Runner) {
   try {
     const commit = (await runner(["git", "rev-parse", "HEAD"], root, { capture: true })).trim();
     if (!/^[a-f0-9]{40,64}$/.test(commit)) return { gitCommit: null, dirty: null };
-    const internal = [DOCKER_DIRECTORY, LEGACY_DIRECTORY].flatMap(path => ["generated", "production"].map(kind => `:(exclude)${path}/docker-compose.${kind}.yml`));
+    const internal = ["generated", "production"].map(kind => `:(exclude)${DOCKER_DIRECTORY}/docker-compose.${kind}.yml`);
     const status = await runner(["git", "status", "--porcelain", "--", ".", ":(exclude)dist/ship", ...internal], root, { capture: true });
     return { gitCommit: commit, dirty: !!status.trim() };
   } catch { return { gitCommit: null, dirty: null }; }

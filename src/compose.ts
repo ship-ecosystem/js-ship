@@ -1,7 +1,7 @@
 import { mutagenEnabled } from "./sync.js";
 import { createHash } from "node:crypto";
 import { resolveWorkspace } from "./workspaces.js";
-import { isAbsolute, relative, resolve, sep } from "node:path";
+import { resolve } from "node:path";
 import type { ExtensionRegistry, Command, ComposeModel, Environment, ServiceContext, ServiceDefinition, ShipConfig, ProcessConfig, ProcessDefinition } from "./contracts.js";
 import { adapterFor } from "./adapters.js";
 import { IMAGES } from "./images.js";
@@ -10,7 +10,7 @@ import { ConfigError } from "./errors.js";
 import { builtinServices, serviceContext } from "./services.js";
 import { selectPorts } from "./ports.js";
 import { httpProbe } from "./runtime.js";
-import { DOCKER_DIRECTORY, LEGACY_DIRECTORY, dockerDirectory, relocateDockerReferences } from "./layout.js";
+import { DOCKER_DIRECTORY } from "./layout.js";
 
 export const processDefinition = (value: ProcessConfig): ProcessDefinition => typeof value === "string" || Array.isArray(value) ? { command: value as Command } : value as ProcessDefinition;
 export const externalNetworks = (config: ShipConfig): string[] => config.externalNetwork === null ? [] : typeof config.externalNetwork === "string" ? [config.externalNetwork] : [...config.externalNetwork];
@@ -40,7 +40,6 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
   if (config.extensions.length && !registry) throw new ConfigError(["Load the extension registry before synchronous planning, or use buildProjectCompose."]);
   if (config.workspace && !workspacePackages.includes(config.workspace.app)) throw new ConfigError(["Workspace Compose generation needs resolved package paths. Use buildProjectCompose for workspace projects."]);
   const production = environment === "production";
-  const directory = dockerDirectory(root);
   const sync = !production && mutagenEnabled();
   const selected = selections(config, environment, root, registry);
   const adapter = adapterFor(config, registry);
@@ -71,18 +70,6 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
   for (const { definition, context } of selected) {
     if (production && definition.developmentOnly) continue;
     const fragment = definition.compose(context);
-    if (directory === DOCKER_DIRECTORY && fragment.build && typeof fragment.build === "object") {
-      const build = fragment.build as Record<string, unknown>;
-      for (const key of ["dockerfile", "dockerfile_inline", "context"]) {
-        const value = build[key];
-        if (typeof value === "string") {
-          const legacy = resolve(root, LEGACY_DIRECTORY);
-          const legacyPath = isAbsolute(value) && key !== "dockerfile_inline" ? relative(legacy, value) : "";
-          const insideLegacy = legacyPath && legacyPath !== ".." && !legacyPath.startsWith(".." + sep) && !isAbsolute(legacyPath);
-          build[key] = insideLegacy ? resolve(root, directory, legacyPath) : relocateDockerReferences(value, directory);
-        }
-      }
-    }
     if (sync && Array.isArray(fragment.volumes)) fragment.volumes = fragment.volumes.map(mount => {
       if (typeof mount === "string" && [".", root].includes(mount.split(":")[0]!)) return `ship_source:${mount.split(":").slice(1).join(":")}`;
       if (mount && typeof mount === "object" && mount.type === "bind" && mount.source === root) return { ...mount, type: "volume", source: "ship_source" };
@@ -127,7 +114,7 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
   };
   model.services[app] = {
     ...base,
-    build: { context: resolve(root), dockerfile: `${directory}/Dockerfile`, target: environment, ...(buildSecrets.length ? { secrets: buildSecrets } : {}), args: {
+    build: { context: resolve(root), dockerfile: `${DOCKER_DIRECTORY}/Dockerfile`, target: environment, ...(buildSecrets.length ? { secrets: buildSecrets } : {}), args: {
       ...(production ? Object.fromEntries(Object.entries(config.build.publicEnv).map(([key, value]) => [key, value.replaceAll("$", "$$$$")])) : {}),
       NODE_IMAGE: IMAGES[`node${config.node}` as keyof typeof IMAGES],
       SHIP_PACKAGE_MANAGER_VERSION: config.packageManagerVersion,
@@ -144,7 +131,7 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
       { type: "volume", source: "node_modules", target: "/app/node_modules" },
       ...workspacePackages.map(path => ({ type: "volume", source: `workspace_${createHash("sha256").update(path).digest("hex").slice(0, 16)}`, target: `/app/${path}/node_modules` })),
     ], extra_hosts: ["host.docker.internal:host-gateway"] }),
-    ...(!production || config.publishPorts || config.portPublishing ? { ports: [`${production ? "" : "127.0.0.1:"}\${APP_PORT:-${config.port}}:${targetPort}`] } : {}),
+    ...(!production || includePortCandidates || config.portPublishing ? { ports: [`${production ? "" : "127.0.0.1:"}\${APP_PORT:-${config.port}}:${targetPort}`] } : {}),
   };
   if (!production) {
     if (sync) model.volumes.ship_source = {};
@@ -159,7 +146,7 @@ export function buildCompose(config: ShipConfig, root: string, environment: Envi
       ...(test ? { healthcheck: { test, interval: "10s", timeout: "5s", retries: 5, start_period: "10s" } } : {}),
       ...(definition.http ? { expose: [String(definition.http.port)], environment: { ...environmentVars, PORT: String(definition.http.port) } } : {}) };
   }
-  if (config.portPublishing && !includePortCandidates) selectPorts(model, environment, config.portPublishing[environment], config.serviceNames);
+  if (!includePortCandidates && (production || config.portPublishing)) selectPorts(model, environment, config.portPublishing?.[environment] ?? [], config.serviceNames);
   return model;
 }
 

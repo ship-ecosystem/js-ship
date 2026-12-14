@@ -63,7 +63,7 @@ for (const manager of ['npm', 'pnpm', 'yarn']) {
       const nginx = await readFile(join(root, 'docker/ship/nginx.conf'), 'utf8');
       assert.ok(nginx.includes(docs ? '$uri/ =404' : '$uri/ /index.html'));
       assert.match(nginx, /try_files \$uri =404/);
-      const prod = buildCompose({ ...cfg, publishPorts: true }, root, 'production');
+      const prod = buildCompose({ ...cfg, portPublishing: { development: ['app:5173'], production: ['app:8080'] } }, root, 'production');
       assert.equal(prod.services.app.ports[0], '${APP_PORT:-5173}:8080');
       assert.equal(prod.services.app.env_file, undefined);
       assert.equal(prod.services.app.environment, undefined);

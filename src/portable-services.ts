@@ -49,7 +49,7 @@ function portable(key: string): ServiceDefinition {
           "-rabbitmq_management_agent disable_metrics_collector true -rabbitmq_management disable_stats true enable_queue_totals true";
       }
       if (key === "playwright") result.command = ["npx", "-y", `playwright@${SERVICE_IMAGES.playwright.match(/:v([0-9.]+)-/)![1]}`, "run-server", "--host", "0.0.0.0", "--port", "3000"];
-      if (key === "garage") result.build = { context: resolve(c.projectRoot ?? ".", "ship/garage"), dockerfile: "Dockerfile", args: { GARAGE_RPC_PUBLIC_ADDR: `${c.serviceName}:3901` } };
+      if (key === "garage") result.build = { context: resolve(c.projectRoot ?? ".", "docker/ship/garage"), dockerfile: "Dockerfile", args: { GARAGE_RPC_PUBLIC_ADDR: `${c.serviceName}:3901` } };
       if (key === "seaweedfs") (result.healthcheck as Record<string, unknown>).test = ["CMD-SHELL",
         "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status && wget -q -O /dev/null http://127.0.0.1:8888/readyz"];
       if (key === "silo" && c.config?.siloImage === "distroless") result.image = SERVICE_IMAGES.silodistroless;
@@ -75,9 +75,6 @@ function portable(key: string): ServiceDefinition {
           { type: "volume", source: c.volume("node-modules"), target: "/e2e/node_modules" },
           ...(c.config?.workspace ? [{ type: "volume", source: c.volume("app-modules"), target: `/e2e/${c.config.workspace.app}/node_modules` }] : [])];
       }
-      // Development dashboards bind loopback. Production uses external HTTP routing
-      // unless the project explicitly opts into publishing ports.
-      if (c.environment === "production" && !c.config?.publishPorts && !c.config?.portPublishing) delete result.ports;
       const expose = [...(servicePorts[key] ?? []), ...http.map(endpoint => endpoint.port)];
       if (expose.length) result.expose = [...new Set(expose)];
       result.restart ??= "unless-stopped";
@@ -157,8 +154,7 @@ const mercure: ServiceDefinition = {
     const settings = mercureEnvironment(context);
     return {
       image: SERVICE_IMAGES.mercure, expose: [80],
-      ...(development || context.config?.publishPorts || context.config?.portPublishing ?
-        { ports: [`${development ? "127.0.0.1:" : ""}${context.setting("MERCURE_PORT", "8002")}:80`] } : {}),
+      ports: [`${development ? "127.0.0.1:" : ""}${context.setting("MERCURE_PORT", "8002")}:80`],
       volumes: [`${context.volume("data")}:/data`, `${context.volume("config")}:/config`],
       environment: {
         SERVER_NAME: ":80",

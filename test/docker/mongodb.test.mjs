@@ -22,7 +22,7 @@ test('authenticated MongoDB transactions, URI encoding, rename persistence and p
     await rm(root,{recursive:true,force:true});
   });
   await cp(resolve('examples/node'),root,{recursive:true});
-  await writeFile(join(root,'ship.json'),JSON.stringify({name,services:{database:'mongodb'},additionalServices:[{group:'database',service:'mongodb',name:'analytics'}],publishPorts:true}));
+  await writeFile(join(root,'ship.json'),JSON.stringify({name,services:{database:'mongodb'},additionalServices:[{group:'database',service:'mongodb',name:'analytics'}],portPublishing: { development: ['app:3000'], production: ['app:3000'] }}));
   await writeFile(join(root,'.env'),"MONGODB_PASSWORD='dev:p@ss$word'\nMONGODB_ROOT_PASSWORD=development-admin-unique\n",{mode:0o600});
   await ship(['init','--no-interaction']);cfg=await readConfig(root);
   const secret=()=>randomBytes(24).toString('hex');

@@ -18,6 +18,6 @@ module.exports = () => ({
         routes: routesManifest.filter(route => route.type !== 'static' || /[:*]/.test(route.path || '')).slice(0, 5).map(route => ({ type: route.type, path: route.path })) };
       throw new Error('Ship Gatsby static packaging does not support SSR, DSG, functions, custom redirects/headers or wildcard client routes. ' + JSON.stringify(details));
     }
-    fs.writeFileSync(path.join(process.cwd(), 'ship/.gatsby-static.json'), JSON.stringify({ static: true, pathPrefix: pathPrefix || '' }));
+    fs.writeFileSync(path.join(process.cwd(), 'docker/ship/.gatsby-static.json'), JSON.stringify({ static: true, pathPrefix: pathPrefix || '' }));
   }
 });

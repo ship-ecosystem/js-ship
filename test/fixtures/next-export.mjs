@@ -34,7 +34,7 @@ export async function exerciseNextExport(t, trailingSlash, verifyBrowser) {
   await write('app/not-found.jsx', "export default function Missing(){return <h1>Ship static not found</h1>;}");
   await write('public/fixture.txt', 'Next export public asset');
   await lockFixture(root);
-  await write('ship.json', JSON.stringify({ name, deployment: 'static', publishPorts: true }));
+  await write('ship.json', JSON.stringify({ name, deployment: 'static', portPublishing: { development: ['app:3000'], production: ['app:8080'] } }));
   await ship(['init', '--no-interaction']); cfg = await readConfig(root);
   assert.equal(cfg.framework, 'next'); assert.equal(cfg.deployment, 'static');
   await write('.env.production', 'PRIVATE_SERVER_SECRET=not-for-static-runtime\n');

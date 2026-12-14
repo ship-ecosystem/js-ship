@@ -16,7 +16,7 @@ import { ConfigError, ProcessError } from "./errors.js";
 import { buildProjectCompose } from "./compose.js";
 import { availablePorts, localPortAvailable, portNumber } from "./ports.js";
 import { parseEnv } from "./production.js";
-import { DOCKER_DIRECTORY, dockerDirectory } from "./layout.js";
+import { DOCKER_DIRECTORY } from "./layout.js";
 import { deploymentLabels, runtimeLabels, serviceGroupLabel, serviceGroups, setupRows } from "./init-summary.js";
 import { frameworkGroups, frameworkLabel } from "./framework-choices.js";
 import type { table } from "./terminal.js";
@@ -224,7 +224,7 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
         const name = id.slice(0, separator);
         const source = Object.entries(original.serviceNames).find(([, renamed]) => renamed === name)?.[0] ?? name;
         return (config.serviceNames[source] ?? source) + id.slice(separator);
-      }) ?? (environment === "development" || config.publishPorts ? [...availablePorts(model, environment, config.serviceNames, true).keys()] : []);
+      }) ?? (environment === "development" ? [...availablePorts(model, environment, config.serviceNames, true).keys()] : []);
       const selected = (await ask({ key: `ports-${environment}`, label: `Host ports for ${environment}`,
         defaultValue: previous.filter(id => candidates.has(id)).join(",") || "none", choices: [...candidates.keys()], multiple: true,
         hint: environment === "development" ? "Publish ports for tools on this machine. Other containers can use service names on the Docker network."
@@ -272,7 +272,7 @@ async function collectInitOptions(root: string, supplied: InitOptions, ask: AskI
   review("Review setup", ["Setting", "Selection"], rows);
   const templates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
   const changes: string[] = ["ship.json", "ship launcher", ".dockerignore", ".gitignore", "development and production environment files"];
-  const currentDirectory = dockerDirectory(root);
+  const currentDirectory = DOCKER_DIRECTORY;
   for (const [name, content] of Object.entries(templates)) {
     const path = resolve(root, currentDirectory, name);
     if (!await exists(path)) changes.push(`create ${DOCKER_DIRECTORY}/${name}`);

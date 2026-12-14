@@ -35,7 +35,7 @@ test('registries are isolated read-only snapshots and named service volumes reta
   assert.deepEqual(registry.services.get('example-cache').volumes, ['data']);
   assert.equal(registry.adapters.set, undefined); assert.equal(builtinAdapters.set, undefined);
   assert.equal(builtinServices.set, undefined); assert.equal(createRegistry().adapters.has('example-node'), false);
-  const cfg = parseConfig({ framework: 'example-node', publishPorts: true, services: { queue: 'example-cache' },
+  const cfg = parseConfig({ framework: 'example-node', services: { queue: 'example-cache' },
     additionalServices: [{ group: 'queue', service: 'example-cache', name: 'analytics' }], serviceNames: { 'example-cache': 'jobs' } }, '/app');
   const model = buildCompose(cfg, '/app', 'production', 'v1', [], registry);
   assert.deepEqual(model.services.jobs.volumes, ['example-cache_data:/data']);
@@ -50,7 +50,10 @@ test('registries are isolated read-only snapshots and named service volumes reta
   }
   assert.equal(registry.templates['extensions/example/helper.sh'], '#!/bin/sh\necho example\n');
   const other = custom(); other.adapters[0].packaging = c => ({ kind: 'node', port: 4321, outputDirectory: null, routing: 'spa' });
-  const results = await Promise.all([registry, createRegistry([other])].map(async r => buildCompose(cfg, '/app', 'production', 'v1', [], r)));
+  const results = await Promise.all([registry, createRegistry([other])].map(async r => {
+    const target = r.adapters.get(cfg.framework).packaging(cfg).port;
+    return buildCompose({ ...cfg, portPublishing: { development: [], production: [`app:${target}`] } }, '/app', 'production', 'v1', [], r);
+  }));
   assert.match(results[0].services.app.ports[0], /:3000$/);
   assert.match(results[1].services.app.ports[0], /:4321$/);
   assert.equal(createRegistry().services.has('example-cache'), false);

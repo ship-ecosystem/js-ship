@@ -65,7 +65,7 @@ older edited templates require review and explicit refresh.
 
 Common fields retain ecosystem meanings: stable `name`, one service per group,
 named additional instances, Compose service renames, external network name/list,
-production `processes`, `deployCommands`, `publishPorts`, `hostUser`, extensions
+production `processes`, `deployCommands`, `portPublishing`, `hostUser`, extensions
 and Silo variant. JavaScript-specific fields describe framework/runtime, package
 manager/scripts, ports, workspace/build settings and output packaging.
 

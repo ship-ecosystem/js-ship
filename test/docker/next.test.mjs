@@ -29,7 +29,7 @@ test('Next.js standalone serves SSR and assets from a source-free release as a n
   await writeFile(join(root, 'app/page.jsx'), "export const dynamic = 'force-dynamic'; export default function Page() { return <h1>Ship Next fixture</h1>; }");
   await writeFile(join(root, 'public/fixture.txt'), 'standalone public asset');
   await lockFixture(root);
-  await writeFile(join(root, 'ship.json'), JSON.stringify({ name, publishPorts: true }));
+  await writeFile(join(root, 'ship.json'), JSON.stringify({ name, portPublishing: { development: ['app:3000'], production: ['app:3000'] } }));
   await ship(['init', '--no-interaction']); cfg = await readConfig(root);
   await writeFile(join(root, '.env.production'), '');
   await ship(['up']);

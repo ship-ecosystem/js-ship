@@ -10,7 +10,7 @@ import { initProject } from "./init.js";
 import type { PackageManagerName } from "./contracts.js";
 import type { Runner } from "./process.js";
 import { prepareDevelopmentRun } from "./development-run.js";
-import { dockerDirectory } from "./layout.js";
+import { DOCKER_DIRECTORY } from "./layout.js";
 
 export interface SwitchOptions { yes?: boolean; force?: boolean; verbose?: boolean; confirm?: (message: string) => Promise<boolean> }
 /** Stage dependency changes in a disposable container; keep the running app's volumes intact. */
@@ -23,8 +23,8 @@ export async function switchPackageManager(root: string, target: string, runner:
   if (!EXACT_VERSION.test(version)) throw new ConfigError(["Supply an exact stable package-manager version; latest and ranges are not reproducible."]);
   parseConfig({ ...config, packageManager: name, packageManagerVersion: version }, root);
   const registry = await loadExtensions(root, config.extensions);
-  const directory = dockerDirectory(root);
-  const oldTemplates = await renderTemplates(config, await resolveWorkspace(config, root), registry, directory);
+  const directory = DOCKER_DIRECTORY;
+  const oldTemplates = await renderTemplates(config, await resolveWorkspace(config, root), registry);
   if (!options.force) for (const [file, expected] of Object.entries(oldTemplates)) {
     const path = resolve(root, directory, file);
     if (file !== "ship.schema.json" && await exists(path) && await readFile(path, "utf8") !== expected) throw new ConfigError([`${directory}/${file} has custom edits. Back them up and use --force to regenerate templates during the package-manager switch.`]);

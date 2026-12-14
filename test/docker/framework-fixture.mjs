@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
@@ -28,10 +28,15 @@ export async function exerciseFramework(t, fixture) {
   }
   await writeFile(join(root, 'package.json'), JSON.stringify({ private: true, type: 'module', packageManager: `npm@${fixture.npmVersion ?? '12.2.2'}`, ...fixture.manifest }));
   await lockFixture(root, 'npm', fixture.npmVersion);
-  await writeFile(join(root, 'ship.json'), JSON.stringify({ name, publishPorts: true, deployment: fixture.mode ?? 'node', basePath: fixture.base ?? '/' }));
+  await writeFile(join(root, 'ship.json'), JSON.stringify({ name, deployment: fixture.mode ?? 'node', basePath: fixture.base ?? '/' }));
   try {
-    await ship(['init', '--no-interaction']); cfg = await readConfig(root);
+    await ship(['init', '--no-interaction']);
+    cfg = await readConfig(root);
     assert.equal(cfg.framework, fixture.framework, 'detect the specific framework');
+    const data = JSON.parse(await readFile(join(root, 'ship.json'), 'utf8'));
+    data.portPublishing = { development: [`app:${cfg.port}`], production: [`app:${cfg.deployment === 'static' ? 8080 : cfg.port}`] };
+    await writeFile(join(root, 'ship.json'), JSON.stringify(data));
+    cfg = await readConfig(root);
     await writeFile(join(root, '.env.production'), `SHIP_FIXTURE_RUNTIME=production-only\n${fixture.productionEnv ?? ''}`);
     dev = await composePrefix(root, cfg, 'development');
     await ship(['up']);

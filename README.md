@@ -88,13 +88,10 @@ Do not commit `.env`, `.env.production`, private registry configuration or build
 
 ### Upgrading the project layout
 
-Re-run `npx ship init` in an existing project. Ship moves the managed
-`ship/` directory to `docker/ship-legacy/`, publishes the templates in
-`docker/ship/`, and creates a project launcher where the directory used to be.
-Keep the backup until you have reviewed your customizations. Update any
-`docker-compose.override.yml` paths that point at the old directory. Existing
-project names and volume names stay the same. With JavaScript Ship installed
-in the project, run `./ship up` or `node ship up` on Windows.
+Move any old `ship/` directory aside, then run `npx ship init` to publish
+`docker/ship/` and create the project launcher. Reapply customizations and
+update old paths in `ship.json`, Compose overrides, and Gatsby configuration
+before rebuilding. Keep the existing project name to reuse its Docker volumes.
 
 ## Commands
 
@@ -324,7 +321,7 @@ Terminate TLS at your reverse proxy (for example Caddy, Traefik or Nginx). Ship
 records the container port and role of every declared HTTP entry point, including
 WebSocket processes and dashboards. Create the external networks first and attach
 the proxy and the relevant Ship services. `externalNetwork` accepts one name or a
-list. Production ports are private unless `publishPorts: true` is selected.
+list. Use `portPublishing.production` to publish a port for a proxy on the host.
 
 When projects share a network, use the **Compose service names** prompt in
 `ship init` to give each app a distinct name. Enter overrides such as
@@ -388,8 +385,9 @@ prefixes. Prefer loopback development ports and external proxy routing in produc
 Init can select host port mappings independently for development and production.
 Use the generated Compose name and container port, such as `app:3000` or
 `postgres:5432`. An empty list publishes nothing. Development binds to
-loopback. Existing projects without `portPublishing` keep their `publishPorts`
-behavior. New projects leave production ports unpublished unless selected.
+loopback. When omitted, development uses the default mappings and production
+publishes no ports. Replace any old `publishPorts` setting with explicit
+service and port lists before running Ship.
 
 ```sh
 ship init --no-interaction --database postgres \

@@ -38,7 +38,7 @@ for (const framework of ['next', 'nuxt']) test(`${framework}: isolated workspace
     'apps/web/public/fixture.txt': 'workspace public asset',
     'apps/web/worker.mjs': `import{writeFileSync}from'node:fs';if(process.cwd()!=='/app/apps/web'||process.env.RUNTIME_ONLY!==${JSON.stringify(runtime)})process.exit(19);writeFileSync('/tmp/worker-ready',process.env.RUNTIME_ONLY);setInterval(()=>{},1000);`,
     'apps/web/probe.mjs': `if(process.cwd()!=='/app/apps/web'||process.env.RUNTIME_ONLY!==${JSON.stringify(runtime)})process.exit(23);console.log('workspace deploy probe OK');`,
-    'ship.json': JSON.stringify({ name, publishPorts: true, workspace: { app: 'apps/web', buildDependencies: ['packages/shared'] }, runtimeFiles: ['worker.mjs', 'probe.mjs'], processes: { worker: ['node', 'worker.mjs'] }, deployCommands: [['node', 'probe.mjs']] }),
+    'ship.json': JSON.stringify({ name, portPublishing: { development: ['app:3000'], production: ['app:3000'] }, workspace: { app: 'apps/web', buildDependencies: ['packages/shared'] }, runtimeFiles: ['worker.mjs', 'probe.mjs'], processes: { worker: ['node', 'worker.mjs'] }, deployCommands: [['node', 'probe.mjs']] }),
     '.env.production': `RUNTIME_ONLY=${runtime}\n`,
     ...(framework === 'next' ? {
       'apps/web/next.config.mjs': "import{fileURLToPath}from'node:url';const root=fileURLToPath(new URL('../..',import.meta.url));export default{output:'standalone',outputFileTracingRoot:root,turbopack:{root},outputFileTracingIncludes:{'/*':['../../packages/shared/dist/value.json']},experimental:{cpus:1}};",

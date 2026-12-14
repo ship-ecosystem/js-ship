@@ -590,11 +590,6 @@
       ],
       "default": "standard"
     },
-    "publishPorts": {
-      "type": "boolean",
-      "default": false,
-      "description": "Publish production app ports. Development ports bind to loopback."
-    },
     "portPublishing": {
       "type": "object",
       "additionalProperties": false,
@@ -610,7 +605,7 @@
         "development",
         "production"
       ],
-      "description": "Select generated service:port mappings by environment. Takes precedence over publishPorts."
+      "description": "Select generated service:port mappings by environment. When omitted, development uses default mappings and production publishes no ports."
     },
     "processes": {
       "type": "object",

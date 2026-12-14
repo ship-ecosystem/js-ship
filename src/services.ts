@@ -48,7 +48,7 @@ export const redis: ServiceDefinition = {
 };
 export const mongodb: ServiceDefinition = {
   key: "mongodb", label: "MongoDB", group: "database", volumes: ["data", "config"],
-  compose: c => ({ expose: [27017], build: { context: resolve(c.projectRoot ?? "."), dockerfile: "ship/mongodb/Dockerfile" }, init: true,
+  compose: c => ({ expose: [27017], build: { context: resolve(c.projectRoot ?? "."), dockerfile: "docker/ship/mongodb/Dockerfile" }, init: true,
     environment: { MONGO_INITDB_ROOT_USERNAME: c.setting("MONGODB_ROOT_USER", "shipadmin"), MONGO_INITDB_ROOT_PASSWORD: c.credential("MONGODB_ROOT_PASSWORD", "shiprootsecret"),
       MONGO_INITDB_DATABASE: c.setting("MONGODB_DATABASE", "ship"), SHIP_MONGO_USER: c.setting("MONGODB_USERNAME", c.setting("MONGODB_USER", "ship")), SHIP_MONGO_PASSWORD: c.credential("MONGODB_PASSWORD", "shipsecret"),
       SHIP_MONGO_MODE: c.config?.mongodbMode ?? "replica-set", SHIP_MONGO_HOST: c.serviceName },
