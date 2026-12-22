@@ -45,7 +45,7 @@ jobs:
       - name: Export the isolated test fixture
         run: node scripts/check-release-transfer.mjs create "$RUNNER_TEMP/ship-release" ${{ matrix.fixture }}
       - name: Check the complete release against the shared spec
-        uses: ship-ecosystem/spec@a201f5f5b6c1fe6cc5834fb6073da275decaf09a
+        uses: ship-ecosystem/spec@661f13ee20f7398bbefd61585c2c6368e59f2379
         with:
           path: ${{ runner.temp }}/ship-release
       - name: Transfer fixture artifact
